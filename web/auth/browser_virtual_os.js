@@ -94,57 +94,6 @@ export function sign_public_demo_request(bytes) {
 }
 
 /**
- * Start from a plain RPC transaction, recompute its hash, and execute locally.
- * The supplied hints provide the base-block metadata, classes and storage witness.
- * @param {Uint8Array} hints_json
- * @param {Uint8Array} snapshot_json
- * @param {Uint8Array} rpc_json
- * @returns {string}
- */
-export function prepare_rpc_transaction(hints_json, snapshot_json, rpc_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passArray8ToWasm0(hints_json, wasm.__wbindgen_malloc_command_export);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArray8ToWasm0(snapshot_json, wasm.__wbindgen_malloc_command_export);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passArray8ToWasm0(rpc_json, wasm.__wbindgen_malloc_command_export);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.prepare_rpc_transaction(ptr0, len0, ptr1, len1, ptr2, len2);
-        var ptr4 = ret[0];
-        var len4 = ret[1];
-        if (ret[3]) {
-            ptr4 = 0; len4 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred5_0 = ptr4;
-        deferred5_1 = len4;
-        return getStringFromWasm0(ptr4, len4);
-    } finally {
-        wasm.__wbindgen_free_command_export(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
- * @param {Uint8Array} hints_json
- * @returns {ExecutionResult}
- */
-export function run_virtual_os(hints_json) {
-    const ptr0 = passArray8ToWasm0(hints_json, wasm.__wbindgen_malloc_command_export);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.run_virtual_os(ptr0, len0);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return ExecutionResult.__wrap(ret[0]);
-}
-
-export function install_panic_hook() {
-    wasm.install_panic_hook();
-}
-
-/**
  * @returns {string}
  */
 export function allocation_metrics() {
@@ -158,6 +107,40 @@ export function allocation_metrics() {
     } finally {
         wasm.__wbindgen_free_command_export(deferred1_0, deferred1_1, 1);
     }
+}
+
+/**
+ * Regenerates transaction call information from a complete local state snapshot.
+ * The input may have an empty tx_execution_infos array; it is never used by this stage.
+ * @param {Uint8Array} hints_json
+ * @param {Uint8Array} snapshot_json
+ * @returns {string}
+ */
+export function prepare_transaction(hints_json, snapshot_json) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passArray8ToWasm0(hints_json, wasm.__wbindgen_malloc_command_export);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(snapshot_json, wasm.__wbindgen_malloc_command_export);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.prepare_transaction(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free_command_export(deferred4_0, deferred4_1, 1);
+    }
+}
+
+export function install_panic_hook() {
+    wasm.install_panic_hook();
 }
 
 /**
@@ -196,32 +179,49 @@ export function prepare_rpc_with_witness(hints_json, snapshot_json, rpc_json, da
 }
 
 /**
- * Regenerates transaction call information from a complete local state snapshot.
- * The input may have an empty tx_execution_infos array; it is never used by this stage.
+ * @param {Uint8Array} hints_json
+ * @returns {ExecutionResult}
+ */
+export function run_virtual_os(hints_json) {
+    const ptr0 = passArray8ToWasm0(hints_json, wasm.__wbindgen_malloc_command_export);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.run_virtual_os(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ExecutionResult.__wrap(ret[0]);
+}
+
+/**
+ * Start from a plain RPC transaction, recompute its hash, and execute locally.
+ * The supplied hints provide the base-block metadata, classes and storage witness.
  * @param {Uint8Array} hints_json
  * @param {Uint8Array} snapshot_json
+ * @param {Uint8Array} rpc_json
  * @returns {string}
  */
-export function prepare_transaction(hints_json, snapshot_json) {
-    let deferred4_0;
-    let deferred4_1;
+export function prepare_rpc_transaction(hints_json, snapshot_json, rpc_json) {
+    let deferred5_0;
+    let deferred5_1;
     try {
         const ptr0 = passArray8ToWasm0(hints_json, wasm.__wbindgen_malloc_command_export);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArray8ToWasm0(snapshot_json, wasm.__wbindgen_malloc_command_export);
         const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.prepare_transaction(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
+        const ptr2 = passArray8ToWasm0(rpc_json, wasm.__wbindgen_malloc_command_export);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.prepare_rpc_transaction(ptr0, len0, ptr1, len1, ptr2, len2);
+        var ptr4 = ret[0];
+        var len4 = ret[1];
         if (ret[3]) {
-            ptr3 = 0; len3 = 0;
+            ptr4 = 0; len4 = 0;
             throw takeFromExternrefTable0(ret[2]);
         }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
     } finally {
-        wasm.__wbindgen_free_command_export(deferred4_0, deferred4_1, 1);
+        wasm.__wbindgen_free_command_export(deferred5_0, deferred5_1, 1);
     }
 }
 
