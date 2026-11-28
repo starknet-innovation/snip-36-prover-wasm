@@ -8,6 +8,34 @@ permissions:
 jobs:
   wasm:
     uses: ./.github/workflows/build-wasm.yml
+  wasm-rebuild:
+    uses: ./.github/workflows/build-wasm.yml
+    with:
+      artifact-name: browser-wasm-v2-rebuild
+      workdir: rebuild/second-checkout
+  reproducible:
+    needs: [wasm, wasm-rebuild]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-wasm-v2
+          path: first
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-wasm-v2-rebuild
+          path: second
+      - name: Require byte-identical modules from both builds
+        run: |
+          for build in first second; do
+            (cd "$build" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$build.sha256"
+          done
+          if ! diff -u first.sha256 second.sha256; then
+            echo "::error::Two builds of the same commit produced different files; the build is not reproducible"
+            exit 1
+          fi
+          { echo '### Reproducible build'; echo; echo '```'; cat first.sha256; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   compiler:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
