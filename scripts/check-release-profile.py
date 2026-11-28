@@ -22,6 +22,14 @@ def verify(root=ROOT):
     records = {a["path"]: {k: a[k] for k in ["path", "bytes", "sha256"]} for a in manifest["assets"]}
     if len(records) != len(manifest["assets"]) or records != evidence.get("modules"):
         raise ValueError("Release module identities differ from validation evidence")
+    # Releases with build provenance also pin the executor binding generated with
+    # their Wasm. The binding is committed, so it must be those exact bytes.
+    if "build_provenance" in evidence:
+        provenance = json.loads((root / evidence["build_provenance"]).read_text())
+        binding = "web/auth/browser_virtual_os.js"
+        expected = provenance.get("source_build_receipt", {}).get("assets", {}).get(binding)
+        if expected is None or source_assets.file_record(binding) != expected:
+            raise ValueError("Committed executor binding differs from the one validated with the release modules")
     print("Verified published release source profile and module identities:", release)
 
 

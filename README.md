@@ -1,6 +1,6 @@
 # SNIP-36 browser prover
 
-The source targets [backend v1.4.2](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.4.2) / `deps-v16`: sequencer `148de44521`, proving `e0035ffc8`, and the updated 0.14.4 V2 circuit. Proof facts use `PROOF2` and virtual-OS program `0x1c7be3…fd324`. The latest wallet, saved-round and progress UI remains available; the default prover now includes v1.4.2’s reviewed low-memory V2 optimizations. Its historical V1 module remains disabled. The executor now compiles Sierra with Cairo 2.22.0, so classes declared as Sierra 1.10.0 load. Build the current modules using [the source instructions](docs/build.md). Published browser release [`v1.0.2`](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v1.0.2) retains the previous Cairo 2.19.6 executor with the same optimized prover; stale release downloads are blocked for the new source profile. [Release validation](evidence/release-v1.0.2.json) records that release's tagged-source build provenance, stock proof equality and native verification. The Sepolia bank is deployed and funded for V2; its class and proof profile are checked on-chain before new play. Earlier V1 rounds remain on their original bank through the separate recovery view.
+The source targets [backend v1.4.2](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v1.4.2) / `deps-v16`: sequencer `148de44521`, proving `e0035ffc8`, and the updated 0.14.4 V2 circuit. Proof facts use `PROOF2` and virtual-OS program `0x1c7be3…fd324`. The latest wallet, saved-round and progress UI remains available; the default prover now includes v1.4.2’s reviewed low-memory V2 optimizations. Its historical V1 module remains disabled. The executor now compiles Sierra with Cairo 2.22.0, so classes declared as Sierra 1.10.0 load. Browser release [`v1.1.0`](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v1.1.0) supplies these modules; `npm run assets` downloads and verifies them. They build bit-reproducibly: CI and Pages produced byte-identical modules from the release commit. [Release validation](evidence/release-v1.1.0.json) records their CI build provenance, stock proof equality and native verification. Source reproduction is in [the build instructions](docs/build.md). The Sepolia bank is deployed and funded for V2; its class and proof profile are checked on-chain before new play. Earlier V1 rounds remain on their original bank through the separate recovery view.
 
 The [v1.4.2 offline validation](evidence/backend-v1.4.2-validation.json) records browser measurements, native verification and stock proof equality. The [V2 deployment and accepted browser-proof settlement](evidence/v2-bank-deployment.json) are recorded separately from the historical V1 receipts.
 
@@ -40,8 +40,7 @@ Requirements: Node.js 24+, recent Chromium with WebAssembly memory64 support, an
 
 ```sh
 npm ci --ignore-scripts
-# First build executor and prover using docs/build.md.
-npm run assets           # Verify the current source modules and receipt.
+npm run assets           # Download v1.1.0 modules and verify sizes/SHA256.
 npm test
 npm run demo:build
 npm run serve
@@ -49,11 +48,11 @@ npm run serve
 
 Open `http://127.0.0.1:8767`, paste a signed execution request and fixed-block source (or saved RPC capture), then choose **Execute and prove**. The replay lab performs read-only RPC acquisition. The separate live page submits transactions only through your connected wallet. For the automated flow, see [`docs/daily-e2e.md`](docs/daily-e2e.md). To execute and prove a virtual transaction against another contract from the command line, see [`docs/custom-transactions.md`](docs/custom-transactions.md).
 
-The source is distributed as pinned upstream checkouts plus browser portability patches. Modules remain outside Git. [`assets.json`](assets.json) records the low-memory V2 `v1.0.2` release, built before the Cairo 2.22 executor; source builds record platform-specific checksums and source identities in `build/source-assets.json`. See [`docs/build.md`](docs/build.md) for source reproduction and optional native verification.
+The source is distributed as pinned upstream checkouts plus browser portability patches. Modules remain outside Git. [`assets.json`](assets.json) records the low-memory V2 `v1.1.0` release with the Cairo 2.22 executor; source builds record platform-specific checksums and source identities in `build/source-assets.json`. See [`docs/build.md`](docs/build.md) for source reproduction and optional native verification.
 
 ## RPC endpoints
 
-Release v1.0.2 changes browser JavaScript (this transport and `rpc-retry.mjs`) while preserving the v1.0.1 Wasm source profile. The default downloader selects the freshly rebuilt v1.0.2 modules, validated offline from the exact v1.0.2 tag; their macOS/arm64 build provenance and new checksums are recorded in the release evidence. The v1.0.1 on-chain receipts above apply to that earlier binary build. The browser read-only transport (`web/anchored-rpc.mjs`) accepts only these exact URLs, listed in preference order per network:
+Release v1.0.2 introduced this transport and `rpc-retry.mjs`. The v1.0.1 on-chain receipts above apply to that earlier binary build. The browser read-only transport (`web/anchored-rpc.mjs`) accepts only these exact URLs, listed in preference order per network:
 
 | Network | Primary (SNF node) | Fallback (ZAN public node) |
 | --- | --- | --- |

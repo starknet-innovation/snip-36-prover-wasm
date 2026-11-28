@@ -63,6 +63,24 @@ class ReleaseProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "module identities differ"):
             profile.verify(self.root)
 
+    def test_release_binding_must_match_provenance(self):
+        binding = self.root / "web/auth/browser_virtual_os.js"
+        binding.parent.mkdir(parents=True)
+        binding.write_text("export function released() {}\n")
+        record = profile.source_assets.file_record("web/auth/browser_virtual_os.js")
+        provenance = {"source_build_receipt": {"assets": {record["path"]: record}}}
+        (self.root / "evidence/provenance.json").write_text(json.dumps(provenance))
+        self.evidence["build_provenance"] = "evidence/provenance.json"
+        (self.root / "evidence/release-v1.0.0.json").write_text(json.dumps(self.evidence))
+        profile.verify(self.root)
+        binding.write_text("export function rebuilt() {}\n")
+        with self.assertRaisesRegex(ValueError, "executor binding differs"):
+            profile.verify(self.root)
+        provenance["source_build_receipt"]["assets"] = {}
+        (self.root / "evidence/provenance.json").write_text(json.dumps(provenance))
+        with self.assertRaisesRegex(ValueError, "executor binding differs"):
+            profile.verify(self.root)
+
 
 if __name__ == "__main__":
     unittest.main()
