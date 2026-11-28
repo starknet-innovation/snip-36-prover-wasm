@@ -1,23 +1,23 @@
 /* tslint:disable */
 /* eslint-disable */
 export function sign_public_demo_request(bytes: Uint8Array): string;
-/**
- * Start from a plain RPC transaction, recompute its hash, and execute locally.
- * The supplied hints provide the base-block metadata, classes and storage witness.
- */
-export function prepare_rpc_transaction(hints_json: Uint8Array, snapshot_json: Uint8Array, rpc_json: Uint8Array): string;
-export function run_virtual_os(hints_json: Uint8Array): ExecutionResult;
-export function install_panic_hook(): void;
 export function allocation_metrics(): string;
-/**
- * Rebuild storage witnesses from the complete local facts database after browser execution.
- */
-export function prepare_rpc_with_witness(hints_json: Uint8Array, snapshot_json: Uint8Array, rpc_json: Uint8Array, database_json: Uint8Array): string;
 /**
  * Regenerates transaction call information from a complete local state snapshot.
  * The input may have an empty tx_execution_infos array; it is never used by this stage.
  */
 export function prepare_transaction(hints_json: Uint8Array, snapshot_json: Uint8Array): string;
+export function install_panic_hook(): void;
+/**
+ * Rebuild storage witnesses from the complete local facts database after browser execution.
+ */
+export function prepare_rpc_with_witness(hints_json: Uint8Array, snapshot_json: Uint8Array, rpc_json: Uint8Array, database_json: Uint8Array): string;
+export function run_virtual_os(hints_json: Uint8Array): ExecutionResult;
+/**
+ * Start from a plain RPC transaction, recompute its hash, and execute locally.
+ * The supplied hints provide the base-block metadata, classes and storage witness.
+ */
+export function prepare_rpc_transaction(hints_json: Uint8Array, snapshot_json: Uint8Array, rpc_json: Uint8Array): string;
 export function compile_captured_class(bytes: Uint8Array): string;
 export function public_witness_control(proof_bytes: Uint8Array, classes_bytes: Uint8Array, diff_bytes: Uint8Array): string;
 export function prepare_public_state(proof_bytes: Uint8Array, classes_bytes: Uint8Array): string;
