@@ -103,6 +103,31 @@ index 4db826eaa..015292887 100644
 +use serde_json as json;
 +#[cfg(not(target_family = "wasm"))]
 +use sonic_rs as json;
+diff --git a/crates/cairo_verifier/src/utils.rs b/crates/cairo_verifier/src/utils.rs
+index b462999..e52f9eb 100644
+--- a/crates/cairo_verifier/src/utils.rs
++++ b/crates/cairo_verifier/src/utils.rs
+@@ -1,4 +1,5 @@
+ use std::fs::File;
++#[cfg(any(test, feature = "test-utils"))]
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ 
+@@ -14,10 +15,14 @@ pub fn safe_div(a: usize, b: usize) -> usize {
+     a / b
+ }
+ 
++// Test fixtures only: env!("CARGO_MANIFEST_DIR") embeds the absolute build path,
++// which --remap-path-prefix does not rewrite and which changes browser module bytes.
++#[cfg(any(test, feature = "test-utils"))]
+ pub fn get_test_data_dir() -> PathBuf {
+     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test_data/")
+ }
+ 
++#[cfg(any(test, feature = "test-utils"))]
+ pub fn get_proof_file_path(test_name: &str) -> PathBuf {
+     get_test_data_dir().join(test_name).join("proof.bin")
+ }
 diff --git a/crates/privacy_prove/Cargo.toml b/crates/privacy_prove/Cargo.toml
 index 52d2e63c0..dbe392d70 100644
 --- a/crates/privacy_prove/Cargo.toml
