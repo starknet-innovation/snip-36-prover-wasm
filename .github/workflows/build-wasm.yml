@@ -1,6 +1,15 @@
 name: Build V2 browser modules
 on:
   workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the uploaded module artifact.
+        type: string
+        default: browser-wasm-v2
+      workdir:
+        description: Checkout directory, relative to the workspace. A second build from another path shows that no build path reaches the modules.
+        type: string
+        default: .
 permissions:
   contents: read
 jobs:
@@ -12,10 +21,14 @@ jobs:
       WASM_CC: clang-23
       WASM_AR: llvm-ar-23
       PYTHON310: python3.10
+    defaults:
+      run:
+        working-directory: ${{ inputs.workdir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          path: ${{ inputs.workdir }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.10"
@@ -44,6 +57,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+          cache-dependency-path: ${{ inputs.workdir }}/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run demo:build
       - run: npx playwright install --with-deps chromium
@@ -51,10 +65,10 @@ jobs:
         run: node scripts/prover-smoke.mjs
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: browser-wasm-v2
+          name: ${{ inputs.artifact-name }}
           path: |
-            web/auth/browser_virtual_os*
-            web/sequencer-prover.wasm
-            build/source-assets.json
+            ${{ inputs.workdir }}/web/auth/browser_virtual_os*
+            ${{ inputs.workdir }}/web/sequencer-prover.wasm
+            ${{ inputs.workdir }}/build/source-assets.json
           if-no-files-found: error
           retention-days: 7
