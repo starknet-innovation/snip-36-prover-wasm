@@ -54,7 +54,8 @@ jobs:
           gh release download "llvmorg-${LLVM_VERSION}" --repo llvm/llvm-project --pattern "$archive" --dir "$RUNNER_TEMP"
           echo "$LLVM_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
           sudo mkdir -p "/opt/llvm-${LLVM_VERSION}"
-          sudo tar --zstd -xf "$RUNNER_TEMP/$archive" -C "/opt/llvm-${LLVM_VERSION}" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/llvm-ar' '*/lib/clang/*'
+          # The release is compressed with a 1 GiB window; zstd decodes at most 128 MiB by default.
+          sudo tar -I 'zstd -d --long=31' -xf "$RUNNER_TEMP/$archive" -C "/opt/llvm-${LLVM_VERSION}" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/llvm-ar' '*/lib/clang/*'
           rm "$RUNNER_TEMP/$archive"
           "$WASM_CC" --version
           "$WASM_AR" --version
@@ -65,10 +66,17 @@ jobs:
       - name: Verify source-built modules
         run: python3 scripts/source-assets.py verify
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: inputs.ref == ''
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: ${{ inputs.workdir }}/package-lock.json
+      # A build of another ref (the scheduled release rebuild) runs in the default
+      # branch's context, so it must not write caches that later runs restore.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: inputs.ref != ''
+        with:
+          node-version: "24"
       - run: npm ci --ignore-scripts
       - run: npm run demo:build
       - run: npx playwright install --with-deps chromium
