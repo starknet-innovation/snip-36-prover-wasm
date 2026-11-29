@@ -176,6 +176,14 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'Run 2 is not a Pages run'):
             package_release.fetch('c' * 40, 1, 2, self.tmp)
 
+    def test_existing_tag_must_point_at_the_release_commit(self):
+        for tagged in [None, 'c' * 40]:
+            with patch.object(package_release, 'existing_tag_commit', return_value=tagged):
+                package_release.check_tag('v1.0.1', 'c' * 40)
+        with patch.object(package_release, 'existing_tag_commit', return_value='d' * 40), \
+                self.assertRaisesRegex(ValueError, 'already exists at d'):
+            package_release.check_tag('v1.0.1', 'c' * 40)
+
     def test_rejects_a_receipt_from_other_sources(self):
         root, out = self.fixture()
         receipt = out / 'ci/browser-wasm-v2/build/source-assets.json'

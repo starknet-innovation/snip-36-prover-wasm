@@ -18,6 +18,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -225,6 +226,26 @@ def gh_json(path):
     return json.loads(gh('api', path))
 
 
+def existing_tag_commit(release):
+    """Commit an existing remote tag points at, or None if the tag does not exist yet."""
+    result = subprocess.run(['gh', 'api', f'repos/{REPOSITORY}/git/ref/tags/{release}'], capture_output=True, text=True)
+    if result.returncode != 0:
+        if 'Not Found' in result.stdout + result.stderr:
+            return None
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    target = json.loads(result.stdout)['object']
+    while target['type'] == 'tag':  # annotated tag
+        target = gh_json(f'repos/{REPOSITORY}/git/tags/{target["sha"]}')['object']
+    return target['sha']
+
+
+def check_tag(release, commit):
+    """gh release create reuses an existing tag and ignores --target, so it must already point at commit."""
+    tagged = existing_tag_commit(release)
+    if tagged is not None and tagged != commit:
+        raise ValueError(f'Tag {release} already exists at {tagged}, not {commit}')
+
+
 def fetch(commit, ci_run, pages_run, out):
     """Check both runs, download their artifacts and read the build metadata."""
     if ci_run == pages_run:
@@ -312,15 +333,17 @@ def main():
     out = args.out or ROOT / f'build/release-{args.release}'
     if out.exists():
         parser.error(f'{out} already exists; remove it first')
+    check_tag(args.release, args.commit)
     jobs, completed_at, toolchain = fetch(args.commit, args.ci_run, args.pages_run, out)
     env = workflow_env((ROOT / '.github/workflows/build-wasm.yml').read_text())
     assets_dir = package(release=args.release, commit=args.commit, out=out, pages_run=args.pages_run,
                          jobs=jobs, completed_at=completed_at, toolchain=toolchain, env=env, date=args.date)
     check_profile(assets_dir, args.release)
-    files = ' '.join(str(assets_dir / name) for name in ASSET_FILES)
+    command = ['gh', 'release', 'create', args.release, '--repo', REPOSITORY, '--draft', '--target', args.commit,
+               '--title', f'{args.release} — ...', '--notes-file', 'NOTES.md',
+               *(str(assets_dir / name) for name in ASSET_FILES)]
     print(f'\nPackaged {args.release} in {assets_dir}. Write the release notes, then draft it with:\n'
-          f'  gh release create {args.release} --repo {REPOSITORY} --draft --target {args.commit} '
-          f'--title "{args.release} — ..." --notes-file NOTES.md {files}')
+          f'  {shlex.join(command)}')
 
 
 if __name__ == '__main__':
