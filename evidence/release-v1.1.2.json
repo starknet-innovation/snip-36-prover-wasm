@@ -1,0 +1,125 @@
+{
+  "release": "v1.1.2",
+  "date": "2026-11-29",
+  "source_base_commit": "e101c56a65072d62c9f4307a1436ca0eeeaffc4b",
+  "source_ref": "refs/tags/v1.1.2",
+  "build_provenance": "evidence/release-v1.1.2-build-provenance.json",
+  "pins": {
+    "backend_release": "v1.4.2",
+    "backend": "3a2bc73774eca3d96052db937a98c95057fef661",
+    "deps_release": "deps-v16",
+    "sequencer": "148de44521b49e32c5a675e287572768932cc99e",
+    "transaction_service_proving": "e0035ffc8e08da270b8cb4a71f3708af70c2c775",
+    "rust": "nightly-2026-01-15",
+    "executor_rust": "1.96.1",
+    "executor_wasm_bindgen": "0.2.105",
+    "program_hash": "0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324",
+    "proof_version": "0x50524f4f4632",
+    "prover_profile": "low-memory-v2",
+    "low_memory_patch_sha256": "88132044b4a11cd3369d193d568eaf97d80cd9556b81e1c9445a6fa0d32359d4"
+  },
+  "source_identity": {
+    "pins_sha256": "24550ad4a5edb6488ec6502bfe59bbe7165ae9101bfb3d65e068fc24b588d966",
+    "executor_patch_sha256": "c5d3a4ed88ea969d23afec9c8e42982550976c60906276c9ad584a9e99d00d61",
+    "prover_patch_sha256": "5eb80e6c7c25dd90fcdc98fab9c43e2571cae5d7312a2ba3a3a8c91a6713cbc4",
+    "wasm_bindgen_patch_sha256": "7cdfd72c58e9319629fea4c3a6a02e153d300b18e5d045b5bb3c2b0cfa7bc263"
+  },
+  "modules": {
+    "web/auth/browser_virtual_os_bg.wasm": {
+      "path": "web/auth/browser_virtual_os_bg.wasm",
+      "bytes": 25711899,
+      "sha256": "bcc6d15ff7fb806fae42545f62e2b953083992325ed36db4de68c536cdf42609"
+    },
+    "web/sequencer-prover.wasm": {
+      "path": "web/sequencer-prover.wasm",
+      "bytes": 76739466,
+      "sha256": "5d8170484a5eebc82ca9c6d650bfb3eb639d8e4313ef89df1e3c3a326ff64918"
+    }
+  },
+  "native_verifier": {
+    "source_revision": "e0035ffc8e08da270b8cb4a71f3708af70c2c775",
+    "upstream_implementation_unchanged": true,
+    "build": "./scripts/build.sh native in the proof-compatibility job of the same CI run"
+  },
+  "checks": {
+    "ci_run": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46243546746",
+    "all_ci_jobs_passed": true,
+    "javascript_and_python_tests_passed": true,
+    "source_modules_and_bindings_verified": true,
+    "demo_build_passed": true,
+    "chromium_module_initialization_passed": true,
+    "recorded_round_replay_passed": true,
+    "wallet_ui_scenarios_passed": true,
+    "worker_boundaries_and_module_substitution_passed": true,
+    "all_three_executor_replays_passed": true,
+    "all_three_proofs_equal_stock_and_verify_natively": true,
+    "all_six_tamper_controls_rejected_normally": true,
+    "independent_pages_build_byte_identical": true,
+    "second_checkout_path_build_byte_identical": true
+  },
+  "workloads": [
+    {
+      "name": "balance",
+      "pie_sha256": "0662bae8039ea9964db44ff3efe37e7d722f71e733fffa98d01c4d27ed45474e",
+      "proof_sha256": "0dd8e1aa60af2fcdd34ab2afd7b18352d941c1c21a7e4b80428bf5761000d4cc",
+      "proof_bytes": 231440,
+      "prove_ms": 152393,
+      "native_verified": true,
+      "output_matches_fixture": true,
+      "byte_identical_to_stock_v2": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "name": "coinflip-heads",
+      "pie_sha256": "b1f45fdd39f26fa25dde218fed754bd4e9088e06ac5ac95b6b19e339013ce58c",
+      "proof_sha256": "987ed9989369bd53859aeee4e637591f3e1fd376e9b29f023a3a1f0ae7556a47",
+      "proof_bytes": 235881,
+      "prove_ms": 154749,
+      "native_verified": true,
+      "output_matches_fixture": true,
+      "byte_identical_to_stock_v2": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      }
+    },
+    {
+      "name": "coinflip-tails",
+      "pie_sha256": "8a120a0c7594a55f05acffa433e612708fa2e5509ab1d5749c36fc3ec61e9b8b",
+      "proof_sha256": "28011a17b4118e2ce7b72f2315107aa2249a2234bb8758d5139faf7b7e0ccdb2",
+      "proof_bytes": 231605,
+      "prove_ms": 151703,
+      "native_verified": true,
+      "output_matches_fixture": true,
+      "byte_identical_to_stock_v2": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      }
+    }
+  ],
+  "network_transactions_submitted": 0,
+  "new_bank_deployed": false,
+  "scope": "CI source build of the exact v1.1.2 commit, rebuilt byte-identically from a second checkout path in CI and by the Pages workflow. Offline Chromium replay and proof generation for all three fixtures in CI, byte equality with the recorded stock V2 proofs, independent native verification and six tamper controls. No fresh on-chain or mainnet validation is claimed."
+}
