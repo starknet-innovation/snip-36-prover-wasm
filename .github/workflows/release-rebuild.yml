@@ -36,6 +36,13 @@ jobs:
             echo "::error::Unexpected release tag: $tag"
             exit 1
           fi
+          # This workflow runs with the default branch's privileges, so only build
+          # release commits that are already on the default branch.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$tag...$GITHUB_SHA" --jq .status)
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::Release $tag is not on the default branch (comparison: $status)"
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
   wasm:
     needs: release
