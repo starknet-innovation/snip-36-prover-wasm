@@ -12,6 +12,7 @@ notices and SHA256SUMS) to build/release-<tag>/assets and checks them with
 scripts/check-release-profile.py. It publishes nothing.
 """
 import argparse
+import datetime
 import gzip
 import hashlib
 import importlib.util
@@ -226,8 +227,13 @@ def gh_json(path):
 
 def fetch(commit, ci_run, pages_run, out):
     """Check both runs, download their artifacts and read the build metadata."""
-    for run_id, workflow in ((ci_run, 'CI'), (pages_run, 'Pages')):
+    if ci_run == pages_run:
+        raise ValueError('The CI and Pages runs must be different runs')
+    for run_id, workflow, path in ((ci_run, 'CI', '.github/workflows/ci.yml'),
+                                   (pages_run, 'Pages', '.github/workflows/pages.yml')):
         run = gh_json(f'repos/{REPOSITORY}/actions/runs/{run_id}')
+        if run['path'] != path:
+            raise ValueError(f'Run {run_id} is not a {workflow} run ({path})')
         if run['head_sha'] != commit or run['head_branch'] != 'main' or run['event'] != 'push':
             raise ValueError(f'{workflow} run {run_id} is not the push of {commit} to main')
         if run['conclusion'] != 'success':
@@ -250,6 +256,30 @@ def fetch(commit, ci_run, pages_run, out):
     log = gh('run', 'view', str(ci_run), '--repo', REPOSITORY, '--job', str(jobs['build']), '--log')
     completed_at = by_name[JOBS['build']]['completed_at']
     return jobs, completed_at, toolchain_from_log(log)
+
+
+def check_inputs(release, commit, date, root=ROOT):
+    """Arguments must name the clean checkout of the release commit that declares this version."""
+    if not TAG.match(release) or not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('Expected a vX.Y.Z tag and a full 40-character commit SHA')
+    try:
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d', date):
+            raise ValueError
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        raise ValueError(f'Expected a YYYY-MM-DD release date, got {date!r}') from None
+    version = json.loads((root / 'package.json').read_text())['version']
+    if release != f'v{version}':
+        raise ValueError(f'package.json declares {version}; bump it before releasing {release}')
+    git = ['git', '-C', str(root)]
+    head = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+    if head != commit:
+        raise ValueError(f'Check out the release commit first (HEAD is {head})')
+    # Notices, pins, evidence and the workflow are read from the working tree.
+    dirty = subprocess.run([*git, 'status', '--porcelain', '--untracked-files=no'],
+                           check=True, capture_output=True, text=True).stdout
+    if dirty:
+        raise ValueError('The checkout has uncommitted changes to tracked files:\n' + dirty)
 
 
 def check_profile(assets_dir, release):
@@ -275,11 +305,10 @@ def main():
     parser.add_argument('--date', required=True, help='release date, YYYY-MM-DD')
     parser.add_argument('--out', type=Path, help='output directory (default build/release-<tag>)')
     args = parser.parse_args()
-    if not TAG.match(args.release) or not re.fullmatch(r'[0-9a-f]{40}', args.commit):
-        parser.error('expected a vX.Y.Z tag and a full 40-character commit SHA')
-    head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
-    if head != args.commit:
-        parser.error(f'check out the release commit first (HEAD is {head})')
+    try:
+        check_inputs(args.release, args.commit, args.date)
+    except ValueError as error:
+        parser.error(str(error))
     out = args.out or ROOT / f'build/release-{args.release}'
     if out.exists():
         parser.error(f'{out} already exists; remove it first')

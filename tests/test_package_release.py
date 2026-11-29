@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tarfile
 import tempfile
 import types
@@ -137,6 +138,43 @@ class PackageReleaseTests(unittest.TestCase):
     def test_rejects_proofs_that_differ_from_stock(self):
         with self.assertRaisesRegex(ValueError, 'differs from the recorded stock V2'):
             self.run_package(*self.fixture(proof_sha='0' * 64))
+
+    def git_checkout(self, version='1.0.1'):
+        repo = self.tmp / 'git'
+        self.write(repo / 'package.json', json.dumps({'version': version}))
+        self.write(repo / 'THIRD_PARTY_NOTICES.md', 'notices\n')
+        git = ['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+        subprocess.run([*git, 'init', '-q'], check=True)
+        subprocess.run([*git, 'add', '.'], check=True)
+        subprocess.run([*git, 'commit', '-qm', 'release'], check=True)
+        head = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+        return repo, head
+
+    def test_inputs_must_describe_the_clean_release_checkout(self):
+        repo, head = self.git_checkout()
+        package_release.check_inputs('v1.0.1', head, '2026-11-29', root=repo)
+        cases = [(('v1.0.2', head, '2026-11-29'), 'package.json declares 1.0.1'),
+                 (('v1.0.1', 'a' * 40, '2026-11-29'), 'Check out the release commit'),
+                 (('v1.0.1', head, '2026-02-30'), 'YYYY-MM-DD'),
+                 (('v1.0.1', head, '29/11/2026'), 'YYYY-MM-DD'),
+                 (('1.0.1', head, '2026-11-29'), 'vX.Y.Z')]
+        for args, message in cases:
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, message):
+                package_release.check_inputs(*args, root=repo)
+        (repo / 'THIRD_PARTY_NOTICES.md').write_text('edited\n')
+        with self.assertRaisesRegex(ValueError, 'uncommitted changes'):
+            package_release.check_inputs('v1.0.1', head, '2026-11-29', root=repo)
+
+    def test_pages_run_must_be_a_separate_pages_workflow_run(self):
+        def runs(path_for):
+            return lambda api: {'head_sha': 'c' * 40, 'head_branch': 'main', 'event': 'push', 'conclusion': 'success',
+                                'path': path_for[api.rsplit('/', 1)[-1]]}
+        with self.assertRaisesRegex(ValueError, 'different runs'):
+            package_release.fetch('c' * 40, 1, 1, self.tmp)
+        ci = '.github/workflows/ci.yml'
+        with patch.object(package_release, 'gh_json', side_effect=runs({'1': ci, '2': ci})), \
+                self.assertRaisesRegex(ValueError, 'Run 2 is not a Pages run'):
+            package_release.fetch('c' * 40, 1, 2, self.tmp)
 
     def test_rejects_a_receipt_from_other_sources(self):
         root, out = self.fixture()
