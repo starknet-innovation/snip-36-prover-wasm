@@ -42,6 +42,22 @@ The default Sepolia CoinFlip configuration points to the deployed V2 bank. It re
 
 V2 blinding is unchanged: upstream derives the recursive circuit blinding seed from the Cairo proof trace root. The retained Web Crypto host ABI was not invoked in the recorded V2 run (see its zero random-call counter); no alternative seed or blinding rule was introduced.
 
+## Publishing a browser release
+
+Release modules are CI's unmodified artifact of the release commit, never a local build.
+
+1. Merge a pull request that bumps `package.json` to the new version.
+2. Wait for the CI and Pages runs of that merge commit on `main` to pass.
+3. Check out the merge commit and package the release:
+
+   ```sh
+   python3 scripts/package-release.py vX.Y.Z --commit SHA --ci-run CI_RUN_ID --pages-run PAGES_RUN_ID --date YYYY-MM-DD
+   ```
+
+   The script requires both runs to be the push of that commit to `main` and every required CI job to have passed. It downloads the module and proof-validation artifacts and requires the CI build, the second-checkout build and the Pages build to be byte-identical. It also requires the three proofs to equal the stock V2 proofs recorded by the current release. It then writes the ten release assets to `build/release-vX.Y.Z/assets` and checks them with `scripts/check-release-profile.py`. It publishes nothing.
+4. Write the release notes and create a draft with the `gh release create` command the script prints. Review the draft, then publish it.
+5. In a follow-up pull request, copy `assets.json`, `validation.json` (as `evidence/release-vX.Y.Z.json`) and `build-provenance.json` (as `evidence/release-vX.Y.Z-build-provenance.json`) into the repository, and update the release in `scripts/assets.mjs`, `tests/assets.test.mjs`, the README and this document.
+
 ## Integration with the current UI and V1 research
 
 The latest wallet connection/network-switch behavior, stake validation, saved-round loading, settlement waits/timeouts, receipt module hashes, live memory stages, and cache-versioned frontend remain enabled. The build picker retains both cards; its V1 memory card is disabled because that module cannot prove the V2 circuit. Device RAM never selects the incompatible module. The supported card uses the optimized V2 default; old memory-card measurements remain explicitly V1 history.
