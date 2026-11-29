@@ -10,6 +10,10 @@ on:
         description: Checkout directory, relative to the workspace. A second build from another path shows that no build path reaches the modules.
         type: string
         default: .
+      ref:
+        description: Git ref to build. Empty builds the commit that triggered the workflow.
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -18,8 +22,12 @@ jobs:
     timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: 2
-      WASM_CC: clang-23
-      WASM_AR: llvm-ar-23
+      # Official LLVM release, verified by SHA-256 (GitHub's published asset digest).
+      # apt.llvm.org keeps only the newest build of each branch, so it cannot be pinned.
+      LLVM_VERSION: 23.1.6
+      LLVM_SHA256: 59e14234f145927f982b50627e8bafaf2fca50151b7d973d6a0b40796ddcfe9a
+      WASM_CC: /opt/llvm-23.1.6/bin/clang
+      WASM_AR: /opt/llvm-23.1.6/bin/llvm-ar
       PYTHON310: python3.10
     defaults:
       run:
@@ -29,24 +37,27 @@ jobs:
         with:
           persist-credentials: false
           path: ${{ inputs.workdir }}
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.10"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - name: Install LLVM 23 for the memory64 indirect-call ABI
+      - name: Install pinned LLVM for the memory64 indirect-call ABI
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl gnupg libgmp-dev
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm-key.asc
-          fingerprint=$(gpg --show-keys --with-colons /tmp/llvm-key.asc | awk -F: '$1 == "fpr" { print $10; exit }')
-          test "$fingerprint" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-          gpg --dearmor < /tmp/llvm-key.asc | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg > /dev/null
-          echo 'deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' | sudo tee /etc/apt/sources.list.d/llvm23.list
-          sudo apt-get update
-          sudo apt-get install -y clang-23 llvm-23
-          clang-23 --version
+          sudo apt-get install -y libgmp-dev zstd
+          archive="LLVM-${LLVM_VERSION}-Linux-X64.tar.zst"
+          gh release download "llvmorg-${LLVM_VERSION}" --repo llvm/llvm-project --pattern "$archive" --dir "$RUNNER_TEMP"
+          echo "$LLVM_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          sudo mkdir -p "/opt/llvm-${LLVM_VERSION}"
+          sudo tar --zstd -xf "$RUNNER_TEMP/$archive" -C "/opt/llvm-${LLVM_VERSION}" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/llvm-ar' '*/lib/clang/*'
+          rm "$RUNNER_TEMP/$archive"
+          "$WASM_CC" --version
+          "$WASM_AR" --version
       - name: Build pinned executor
         run: ./scripts/build.sh executor
       - name: Build pinned V2 prover

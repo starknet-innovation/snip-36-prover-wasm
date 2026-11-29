@@ -1,0 +1,83 @@
+name: Rebuild latest release
+# The CI reproducible job compares two builds from the same run, which share
+# a runner image and toolchain downloads. This rebuilds the published release
+# tag with the current build workflow and requires the exact published bytes,
+# so toolchain or runner drift fails here instead of surfacing at release time.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild. Empty selects the latest release.
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: release-rebuild
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.tag }}
+        run: |
+          tag="$REQUESTED"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected release tag: $tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  wasm:
+    needs: release
+    uses: ./.github/workflows/build-wasm.yml
+    with:
+      ref: refs/tags/${{ needs.release.outputs.tag }}
+      artifact-name: release-rebuild
+  compare:
+    needs: [release, wasm]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-rebuild
+          path: rebuilt
+      - name: Download the published release records
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern assets.json --pattern build-provenance.json --dir published
+      - name: Require the published module bytes and source-build receipt
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          status=0
+          {
+            echo "## Rebuild of $TAG"
+            echo
+            echo "| Module | Published SHA-256 | Rebuilt SHA-256 |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while read -r path expected; do
+            actual=$(sha256sum "rebuilt/$path" | cut -d' ' -f1)
+            echo "| \`$path\` | \`$expected\` | \`$actual\` |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$path differs from release $TAG"
+              status=1
+            fi
+          done < <(jq -r '.assets[] | "\(.path) \(.sha256)"' published/assets.json)
+          # The receipt also covers the generated executor bindings and the source identity.
+          if ! diff -u <(jq -S .source_build_receipt published/build-provenance.json) <(jq -S . rebuilt/build/source-assets.json); then
+            echo "::error::The rebuilt source-build receipt differs from release $TAG"
+            status=1
+          fi
+          exit "$status"
