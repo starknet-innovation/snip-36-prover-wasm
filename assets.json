@@ -1,18 +1,18 @@
 {
-  "release": "v1.1.0",
+  "release": "v1.1.1",
   "repository": "starknet-innovation/snip-36-prover-wasm",
   "assets": [
     {
       "name": "executor.wasm",
       "path": "web/auth/browser_virtual_os_bg.wasm",
-      "bytes": 25728971,
-      "sha256": "cf2a998959ef70f14789a7a514a989b22ea66ca61c476cdcfbeef0918ae50920"
+      "bytes": 25711883,
+      "sha256": "8a08a2d574f8b95ec43e2b2bdfc74372d559b4aeb1709fd40b119a1fd42fbfbd"
     },
     {
       "name": "prover.wasm",
       "path": "web/sequencer-prover.wasm",
-      "bytes": 76749727,
-      "sha256": "ad3e4062e88b40bd255c2d0428fccb561a2a3197fc9c483d03e9bd6e1b2c2cef"
+      "bytes": 76739450,
+      "sha256": "8f21b1b6262dd3cc0e6f9f6c093e86e786187d431e03fe7bac43e538311185a0"
     }
   ],
   "release_status": "published",
