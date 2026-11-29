@@ -1,0 +1,77 @@
+{
+ "release": "v1.1.1",
+ "release_commit": "47aa3d1c276131aabbaa5901b38b6463378c377e",
+ "source_ref": "refs/tags/v1.1.1",
+ "source_url": "https://github.com/starknet-innovation/snip-36-prover-wasm/tree/47aa3d1c276131aabbaa5901b38b6463378c377e",
+ "build_origin": "GitHub Actions CI run on the push of the release commit to main; the attached modules and bindings are that run's browser-wasm-v2 artifact, unmodified. The Pages workflow built the same commit independently and produced byte-identical files.",
+ "ci_run": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183317963",
+ "build_job": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183317963/job/141097572046",
+ "proof_job": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183317963/job/141103443606",
+ "independent_rebuild": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183318056",
+ "path_rebuild_job": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183317963/job/141097572145",
+ "reproducible_job": "https://github.com/starknet-innovation/snip-36-prover-wasm/actions/runs/46183317963/job/141104472996",
+ "build_recorded_at": "2026-11-28T20:12:54Z",
+ "platform": "GitHub-hosted ubuntu-24.04 x86_64 (image 20261122.23.1)",
+ "compiler": "Ubuntu clang version 23.1.6 (apt.llvm.org llvm-toolchain-noble-23)",
+ "rust": {
+  "prover": "rustc 1.94.0-nightly (86a49fd71 2026-01-14)",
+  "executor_and_wasm_bindgen": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+ },
+ "workflow": ".github/workflows/build-wasm.yml",
+ "commands": [
+  "./scripts/build.sh executor",
+  "./scripts/build.sh prover",
+  "python3 scripts/source-assets.py verify"
+ ],
+ "environment": {
+  "CARGO_BUILD_JOBS": "2",
+  "WASM_CC": "clang-23",
+  "WASM_AR": "llvm-ar-23",
+  "PYTHON310": "python3.10"
+ },
+ "reproducibility": "Three builds of this commit produced byte-identical modules, bindings and receipts: the CI build, the CI reproducible job's second build from a different checkout path (rebuild/second-checkout), and the Pages workflow build. Byte equality is expected only with the same pinned toolchains on the same platform; the LLVM 23 apt snapshot is not version-pinned.",
+ "source_build_receipt": {
+  "source_identity": {
+   "pins_sha256": "24550ad4a5edb6488ec6502bfe59bbe7165ae9101bfb3d65e068fc24b588d966",
+   "executor_patch_sha256": "c5d3a4ed88ea969d23afec9c8e42982550976c60906276c9ad584a9e99d00d61",
+   "prover_patch_sha256": "5eb80e6c7c25dd90fcdc98fab9c43e2571cae5d7312a2ba3a3a8c91a6713cbc4",
+   "wasm_bindgen_patch_sha256": "7cdfd72c58e9319629fea4c3a6a02e153d300b18e5d045b5bb3c2b0cfa7bc263"
+  },
+  "assets": {
+   "web/auth/browser_virtual_os_bg.wasm": {
+    "path": "web/auth/browser_virtual_os_bg.wasm",
+    "bytes": 25711883,
+    "sha256": "8a08a2d574f8b95ec43e2b2bdfc74372d559b4aeb1709fd40b119a1fd42fbfbd"
+   },
+   "web/auth/browser_virtual_os.js": {
+    "path": "web/auth/browser_virtual_os.js",
+    "bytes": 21962,
+    "sha256": "3beb533bbb376a86006f2e2db203ab62c68e70df848ad0d06ce6f6e735b163fc"
+   },
+   "web/sequencer-prover.wasm": {
+    "path": "web/sequencer-prover.wasm",
+    "bytes": 76739450,
+    "sha256": "8f21b1b6262dd3cc0e6f9f6c093e86e786187d431e03fe7bac43e538311185a0"
+   }
+  }
+ },
+ "pins": {
+  "backend_release": "v1.4.2",
+  "backend": "3a2bc73774eca3d96052db937a98c95057fef661",
+  "deps_release": "deps-v16",
+  "sequencer": "148de44521b49e32c5a675e287572768932cc99e",
+  "transaction_service_proving": "e0035ffc8e08da270b8cb4a71f3708af70c2c775",
+  "rust": "nightly-2026-01-15",
+  "executor_rust": "1.96.1",
+  "executor_wasm_bindgen": "0.2.105",
+  "program_hash": "0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324",
+  "proof_version": "0x50524f4f4632",
+  "prover_profile": "low-memory-v2",
+  "low_memory_patch_sha256": "88132044b4a11cd3369d193d568eaf97d80cd9556b81e1c9445a6fa0d32359d4"
+ },
+ "native_verifier": {
+  "source_revision": "e0035ffc8e08da270b8cb4a71f3708af70c2c775",
+  "upstream_implementation_unchanged": true,
+  "build": "./scripts/build.sh native in the proof-compatibility job of the same CI run"
+ }
+}
