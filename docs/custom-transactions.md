@@ -9,7 +9,7 @@
 
 ```sh
 npm ci --ignore-scripts
-npm run demo:build                 # downloads the modules, builds the page runtime
+npm run demo:build                 # required: downloads the modules, builds the page runtime
 npx playwright install chromium
 export RUN_DIR=artifacts/my-run        # one fresh directory per attempt
 
@@ -21,6 +21,8 @@ npm run custom:input -- --network sepolia --sender ACCOUNT --nonce NONCE \
 npm run custom:run -- --execution-only
 npm run custom:run -- --timeout-minutes 60
 ```
+
+`npm run demo:build` is required, not only `npm run assets`: it also bundles the script the page loads first and writes the module manifest. `custom:run` checks for those files and refuses to start without them.
 
 `custom:input` options:
 

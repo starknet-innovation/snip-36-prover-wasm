@@ -4,7 +4,7 @@
 //
 // Unlike browser-e2e.mjs it runs no invalid-signature control: that control needs an
 // account that validates a signature, which a caller's account may not do.
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { totalmem } from "node:os";
 import path from "node:path";
@@ -175,6 +175,43 @@ export async function clearDerivedOutputs(dir) {
   );
 }
 
+// What the page needs that is not in the repository: the bundle demo.mjs imports first,
+// the module manifest and the executor module (all from `npm run demo:build`), and the
+// prover module when proving. Without the bundle the page's script never runs, so
+// window.startRun never appears and the run would only end at its deadline.
+export const PAGE_RUNTIME_FILES = [
+  "coinflip-runtime.mjs",
+  "demo-data/prover-assets.json",
+  "auth/browser_virtual_os_bg.wasm",
+];
+export const PROVER_MODULE_FILE = "sequencer-prover.wasm";
+
+export async function missingPageRuntime(webDir, { proving = true } = {}) {
+  const names = proving
+    ? [...PAGE_RUNTIME_FILES, PROVER_MODULE_FILE]
+    : PAGE_RUNTIME_FILES;
+  const missing = [];
+  for (const name of names)
+    try {
+      await access(path.join(webDir, name));
+    } catch {
+      missing.push(name);
+    }
+  return missing;
+}
+
+export function pageRuntimeError(missing) {
+  return Error(
+    "The page runtime is not built (missing web/" +
+      missing.join(", web/") +
+      "). Run `npm run demo:build` first.",
+  );
+}
+
+// How long the served page may take to define window.startRun. It is a local page
+// with no network dependency, so a longer wait means it is broken, not slow.
+export const PAGE_READY_MS = 60_000;
+
 // One deadline for the whole browser run, started before the browser is launched.
 // remainingMs() is what is left of it, for the browser start-up calls that take their
 // own timeout, and throws once it is spent.
@@ -249,6 +286,10 @@ async function main() {
   const save = (name, data) =>
     writeFile(path.join(dir, name), data, { mode: 0o600 });
   const json = (value) => JSON.stringify(value, null, 2) + "\n";
+  const missing = await missingPageRuntime("web", {
+    proving: !options.executionOnly,
+  });
+  if (missing.length) throw pageRuntimeError(missing);
   let expectedWasm, proverBytes;
   if (!options.executionOnly) {
     if (totalmem() < 6 * 1024 ** 3)
@@ -363,14 +404,28 @@ async function main() {
     });
     const page = await browser.newPage();
     page.on("pageerror", (e) => console.error("Browser error:", e.message));
+    // A script the page cannot load is not a pageerror; without this it is silent.
+    page.on("response", (r) => {
+      if (r.status() >= 400)
+        console.error(`Browser request failed: ${r.status()} ${r.url()}`);
+    });
     await page.goto(`http://127.0.0.1:${server.address().port}/`, {
       timeout: deadline.remainingMs(),
     });
-    await page.waitForFunction(
-      () => typeof window.startRun === "function",
-      undefined,
-      { timeout: deadline.remainingMs() },
-    );
+    try {
+      await page.waitForFunction(
+        () => typeof window.startRun === "function",
+        undefined,
+        { timeout: Math.min(deadline.remainingMs(), PAGE_READY_MS) },
+      );
+    } catch (error) {
+      deadline.remainingMs();
+      throw Error(
+        "The page did not become ready (window.startRun is undefined). " +
+          "Rebuild it with `npm run demo:build`; see any browser errors above.",
+        { cause: error },
+      );
+    }
     const elapsed = () => (deadline.elapsedMs() / 1000).toFixed(0) + " s";
     await page.evaluate(
       ({ input, options }) => {
