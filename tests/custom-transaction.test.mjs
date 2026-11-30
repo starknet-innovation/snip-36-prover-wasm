@@ -21,6 +21,10 @@ import {
   DERIVED_OUTPUTS,
   clearDerivedOutputs,
   startDeadline,
+  PAGE_RUNTIME_FILES,
+  PROVER_MODULE_FILE,
+  missingPageRuntime,
+  pageRuntimeError,
   assertProofMatchesExecution,
 } from "../scripts/custom-run.mjs";
 import { PROOF_TIMEOUT_MS } from "../scripts/proof-timeouts.mjs";
@@ -546,6 +550,36 @@ test("a proof is saved only for the execution it was generated from", () => {
       }),
     /does not match the execution output/,
   );
+});
+
+test("a missing page runtime is reported before any browser is started", async (t) => {
+  const web = await temp(t);
+  const { mkdir } = await import("node:fs/promises");
+  // Nothing built: every generated file is named, the prover only when proving.
+  assert.deepEqual(await missingPageRuntime(web), [
+    ...PAGE_RUNTIME_FILES,
+    PROVER_MODULE_FILE,
+  ]);
+  assert.deepEqual(
+    await missingPageRuntime(web, { proving: false }),
+    PAGE_RUNTIME_FILES,
+  );
+  // `npm run assets` alone: modules present, page bundle and manifest still missing.
+  await mkdir(path.join(web, "auth"));
+  await writeFile(path.join(web, "auth/browser_virtual_os_bg.wasm"), "");
+  await writeFile(path.join(web, PROVER_MODULE_FILE), "");
+  assert.deepEqual(await missingPageRuntime(web), [
+    "coinflip-runtime.mjs",
+    "demo-data/prover-assets.json",
+  ]);
+  assert.match(
+    pageRuntimeError(await missingPageRuntime(web)).message,
+    /missing web\/coinflip-runtime\.mjs, web\/demo-data\/prover-assets\.json\)\. Run `npm run demo:build` first/,
+  );
+  await mkdir(path.join(web, "demo-data"));
+  await writeFile(path.join(web, "coinflip-runtime.mjs"), "");
+  await writeFile(path.join(web, "demo-data/prover-assets.json"), "{}");
+  assert.deepEqual(await missingPageRuntime(web), []);
 });
 
 test("the deadline starts before browser start-up and bounds every later step", () => {
