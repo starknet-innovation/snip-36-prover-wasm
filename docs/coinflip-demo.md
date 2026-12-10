@@ -6,7 +6,7 @@ Based on `apps/coinflip` and `tests/contracts/src/lib.cairo` from
 `starknet-innovation/snip-36-prover-backend` at
 `4c8dfb1d0d63c47284e5da0ee1068415d47f9f78` (Apache-2.0).
 The CoinFlip contract interface and implementation are preserved in
-`contracts/coinflip/src/lib.cairo`. Scarb 2.15.2 bundles Cairo 2.15.0.
+`contracts/coinflip/src/lib.cairo`.
 
 The default demo offers heads and tails for one fixed, recorded Sepolia round.
 Both signed requests call `play(seed, player, bet)` against the same deployed
@@ -34,7 +34,7 @@ presented as acceptance of a CoinFlip proof.
 
 ## Reproduce
 
-1. The recorded CoinFlip deployment was built with Scarb 2.15.2 from source commit `27f934e`. The current package also contains the bank and uses Scarb 2.18; use the recorded revision to reproduce the original class hash.
+1. The recorded CoinFlip deployment was built with Scarb 2.15.2 from source commit `27f934e`. Use that revision and toolchain to reproduce the original class hash. The current package also contains the bank and builds Sierra 1.10.0 classes with Scarb 2.22.0.
 2. Declare/deploy on Sepolia with the configured sncast account and record the
    public deployment in `evidence/coinflip-deployment.json`.
 3. Set `STARKNET_ACCOUNT_ADDRESS` and `STARKNET_PRIVATE_KEY` only in a local

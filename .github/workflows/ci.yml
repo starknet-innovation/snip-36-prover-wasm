@@ -174,7 +174,7 @@ jobs:
           persist-credentials: false
       - uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd
         with:
-          scarb-version: "2.18.0"
+          scarb-version: "2.22.0"
       - run: scarb --manifest-path contracts/coinflip/Scarb.toml build
       - run: scarb --manifest-path contracts/coinflip/Scarb.toml test
 
@@ -187,5 +187,5 @@ jobs:
           persist-credentials: false
       - uses: software-mansion/setup-scarb@2a96b748888e3329ee44ac9ac073d930e692b3cd
         with:
-          scarb-version: "2.15.2"
+          scarb-version: "2.22.0"
       - run: scarb --manifest-path contracts/executor/Scarb.toml build
