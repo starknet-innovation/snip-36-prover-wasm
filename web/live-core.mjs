@@ -271,14 +271,26 @@ export function proofApiVersion(versions) {
       )[0] ?? null
   );
 }
-export async function rpc(method, params) {
-  const response = await fetchRpc(RPC, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) throw Error("Sepolia RPC HTTP " + response.status);
+export async function rpc(
+  method,
+  params,
+  { signal = AbortSignal.timeout(30000), attempts } = {},
+) {
+  const response = await fetchRpc(
+    RPC,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal,
+    },
+    { attempts },
+  );
+  if (!response.ok) {
+    const error = Error("Sepolia RPC HTTP " + response.status);
+    error.httpStatus = response.status;
+    throw error;
+  }
   const j = await response.json();
   if (j.error) {
     const e = Error(j.error.message);

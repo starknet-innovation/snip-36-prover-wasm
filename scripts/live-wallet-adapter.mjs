@@ -1,5 +1,6 @@
 // Test-only Wallet API adapter. Signing stays in Node; this file is never bundled into Pages.
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { getStarkKey } from "@scure/starknet";
 import {
   CHAIN,
@@ -20,7 +21,55 @@ import {
   bounds,
   feeCeiling,
 } from "./transaction.mjs";
-export async function testWallet(config, dir) {
+async function recoverDeposit(intent, initialError, sleep) {
+  const signal = AbortSignal.timeout(30000);
+  const options = { signal, attempts: 1 };
+  const backoff = [1000, 2000, 4000];
+  let cause = initialError;
+  let resubmitted = false;
+  for (const [attempt, ms] of backoff.entries()) {
+    try {
+      await sleep(ms, undefined, { signal });
+      const status = await rpc(
+        "starknet_getTransactionStatus",
+        { transaction_hash: intent.hash },
+        options,
+      );
+      if (!status?.finality_status || status.finality_status === "REJECTED")
+        throw Error("Unexpected deposit status: " + JSON.stringify(status));
+      return { transaction_hash: intent.hash };
+    } catch (error) {
+      if (error.httpStatus === 429) continue;
+      if (error.code !== 29) {
+        cause = error;
+        break;
+      }
+    }
+
+    // Code 29 means the node has no record of this hash. Reuse the journaled
+    // payload at most once, then check the hash again if the response is unclear.
+    if (resubmitted || attempt === backoff.length - 1) continue;
+    resubmitted = true;
+    try {
+      return await rpc(
+        "starknet_addInvokeTransaction",
+        { invoke_transaction: intent.payload },
+        options,
+      );
+    } catch (error) {
+      cause = error;
+    }
+  }
+  throw new Error(
+    "Deposit submission unresolved after HTTP 429. Check saved transaction " +
+      intent.hash +
+      ": " +
+      cause.message,
+    { cause },
+  );
+}
+
+export async function testWallet(config, dir, { sleep = delay } = {}) {
   await mkdir(dir, { recursive: true });
   let address = process.env.STARKNET_ACCOUNT_ADDRESS,
     key = process.env.STARKNET_PRIVATE_KEY;
@@ -63,7 +112,7 @@ export async function testWallet(config, dir) {
       throw Error("Previous submission remains unresolved: " + old.hash);
   }
   let index = previous.length;
-  async function submit(calls, proof) {
+  async function submit(calls, proof, { deposit = false } = {}) {
     const head = await rpc("starknet_getBlockWithTxHashes", {
       block_id: "latest",
     });
@@ -143,10 +192,16 @@ export async function testWallet(config, dir) {
       result = await response.json();
       if (!response.ok || result.code !== "TRANSACTION_RECEIVED")
         throw Error(JSON.stringify(result));
-    } else
-      result = await rpc("starknet_addInvokeTransaction", {
-        invoke_transaction: payload,
-      });
+    } else {
+      try {
+        result = await rpc("starknet_addInvokeTransaction", {
+          invoke_transaction: payload,
+        });
+      } catch (error) {
+        if (!deposit || error.httpStatus !== 429) throw error;
+        result = await recoverDeposit(intent, error, sleep);
+      }
+    }
     if (hex(result.transaction_hash) !== signed.hash)
       throw Error("Submission hash mismatch");
     console.log(
@@ -211,7 +266,7 @@ export async function testWallet(config, dir) {
           if (g.state === 3 && !p.proof)
             throw Error("Proof required for settlement");
           if (g.state !== 3 && p.proof) throw Error("Unexpected proof");
-          return submit(expected, p.proof);
+          return submit(expected, p.proof, { deposit: g.state === 0 });
         }
         default:
           throw Error("Unsupported test-wallet method " + request.type);
