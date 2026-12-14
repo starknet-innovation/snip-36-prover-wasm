@@ -31,10 +31,17 @@ try {
     viewport: { width: 1440, height: 1100 },
   });
   const errors = [];
+  let walletInvokeError;
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.exposeBinding("testWalletRequest", async (_, request, round) =>
-    wallet.request(request, round),
-  );
+  await page.exposeBinding("testWalletRequest", async (_, request, round) => {
+    try {
+      return await wallet.request(request, round);
+    } catch (error) {
+      if (request.type === "wallet_addInvokeTransaction")
+        walletInvokeError = error;
+      throw error;
+    }
+  });
   await page.addInitScript(() => {
     window.starknet_coinflip_test = {
       id: "coinflip-test",
@@ -107,6 +114,7 @@ try {
       last = state.status;
     }
     if (errors.length) throw Error(errors.join("\n"));
+    if (walletInvokeError) throw walletInvokeError;
     if (state.currentGame?.state === 3 && !prooflessRejected) {
       try {
         await rpc("starknet_call", {
