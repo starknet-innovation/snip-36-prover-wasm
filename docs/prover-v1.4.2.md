@@ -1,4 +1,7 @@
-# V2 browser prover layers
+# V2 browser prover layers, releases up to v1.1.2
+
+This page describes the prover of releases v1.0.1 to v1.1.2. The current source is described in
+[prover-sharp-8.0.2.md](prover-sharp-8.0.2.md).
 
 `patches/prover/proving.patch` is the browser portability layer for proving monorepo revision
 `e0035ffc8e08da270b8cb4a71f3708af70c2c775`: output transport, target support,

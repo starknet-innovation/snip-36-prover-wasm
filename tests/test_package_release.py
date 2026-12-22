@@ -84,14 +84,15 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertTrue(env['WASM_CC'].endswith('/bin/clang'))
         self.assertRegex(env['LLVM_SHA256'], r'^[0-9a-f]{64}$')
 
-    def fixture(self, proof_sha='e' * 64):
+    def fixture(self, proof_sha='e' * 64, stock_revision='abc'):
         root, out = self.tmp / 'repo', self.tmp / 'out'
         executor, prover = b'\0asm executor', b'\0asm prover'
-        self.write(root / 'pins.json', json.dumps({'backend_release': 'v1.4.2', 'transaction_service_proving': 'abc'}))
+        self.write(root / 'pins.json', json.dumps({
+            'backend_release': 'v1.4.2', 'transaction_service_proving': 'abc', 'stock_evidence': 'evidence/stock.json'}))
         self.write(root / 'THIRD_PARTY_NOTICES.md', 'notices\n')
-        self.write(root / 'assets.json', json.dumps({'release': 'v1.0.0'}))
         reference = [{'name': n, 'proof_sha256': 'e' * 64, 'pie_sha256': 'f' * 64} for n in package_release.WORKLOADS]
-        self.write(root / 'evidence/release-v1.0.0.json', json.dumps({'workloads': reference}))
+        self.write(root / 'evidence/stock.json', json.dumps({
+            'pins': {'transaction_service_proving': stock_revision}, 'workloads': reference}))
         modules = out / 'ci/browser-wasm-v2'
         self.write(modules / package_release.EXECUTOR, executor)
         self.write(modules / package_release.PROVER, prover)
@@ -138,6 +139,18 @@ class PackageReleaseTests(unittest.TestCase):
     def test_rejects_proofs_that_differ_from_stock(self):
         with self.assertRaisesRegex(ValueError, 'differs from the recorded stock V2'):
             self.run_package(*self.fixture(proof_sha='0' * 64))
+
+    def test_rejects_stock_evidence_of_another_circuit(self):
+        with self.assertRaisesRegex(ValueError, 'another proving revision'):
+            self.run_package(*self.fixture(stock_revision='old'))
+
+    def test_pinned_stock_evidence_matches_the_pinned_prover(self):
+        pins = json.loads((ROOT / 'pins.json').read_text())
+        stock = json.loads((ROOT / pins['stock_evidence']).read_text())
+        self.assertEqual(stock['pins']['transaction_service_proving'], pins['transaction_service_proving'])
+        self.assertEqual([w['name'] for w in stock['workloads']], list(package_release.WORKLOADS))
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('OFFLINE_STOCK_EVIDENCE: ' + pins['stock_evidence'], workflow)
 
     def git_checkout(self, version='1.0.1'):
         repo = self.tmp / 'git'

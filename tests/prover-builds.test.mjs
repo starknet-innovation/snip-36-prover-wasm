@@ -13,7 +13,7 @@ test("only the compatible V2 build is recommended regardless of device RAM", () 
 });
 
 test("the supported card reports the recorded optimized V2 balance measurement", () => {
-  const record = JSON.parse(readFileSync("evidence/backend-v1.4.2-validation.json", "utf8"));
+  const record = JSON.parse(readFileSync("evidence/backend-main-9f8b033-validation.json", "utf8"));
   const report = record.workloads.find((entry) => entry.name === "balance").browser_report;
   assert.match(PROVER_BUILDS.standard.label, /Memory-optimised V2/);
   assert.equal(PROVER_BUILDS.standard.peak_bytes, report.rust_requested_peak_bytes);

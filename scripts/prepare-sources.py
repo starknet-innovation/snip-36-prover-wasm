@@ -1,4 +1,4 @@
-"""Fetch the v1.4.2 transaction-service sources and apply browser portability patches."""
+"""Fetch the pinned transaction-service sources and apply browser portability patches."""
 
 import argparse
 import hashlib

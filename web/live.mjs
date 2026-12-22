@@ -35,7 +35,7 @@ const builds = buildPicker(
   $("#builds"),
   (_, b) =>
     ($("#build-note").textContent =
-      `Needs ${b.need} free memory. Uses the v1.4.2 low-memory V2 prover.`),
+      `Needs ${b.need} free memory. Uses the low-memory V2 prover.`),
 );
 let config,
   connection,
