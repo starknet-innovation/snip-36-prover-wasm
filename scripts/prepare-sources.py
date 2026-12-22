@@ -40,6 +40,9 @@ def prepare_browser(source, patch_dir, patch_name, lock_name, archive_name, *, l
         optimization = patch_dir / "low-memory-v2.patch"
         if hashlib.sha256(optimization.read_bytes()).hexdigest() != PINS["low_memory_patch_sha256"]:
             raise ValueError("Low-memory patch differs from the reviewed backend release")
+        pool = patch_dir / "wasm-pool.patch"
+        if hashlib.sha256(pool.read_bytes()).hexdigest() != PINS["wasm_pool_patch_sha256"]:
+            raise ValueError("WASM pool patch differs from the reviewed patch")
     marker = source / ".wasm-patches-complete"
     fingerprint = patch_fingerprint(patch_dir)
     # Stock and optimized trees must never share a preparation receipt.
@@ -57,6 +60,9 @@ def prepare_browser(source, patch_dir, patch_name, lock_name, archive_name, *, l
         if low_memory:
             run("git", "-C", str(source), "apply", "--check", str(optimization))
             run("git", "-C", str(source), "apply", str(optimization))
+            # The backend patch stays byte-identical; what WebAssembly needs on top of it is separate.
+            run("git", "-C", str(source), "apply", "--check", str(pool))
+            run("git", "-C", str(source), "apply", str(pool))
         if patch_name == "v2.patch":
             # Retain the pinned VM; migrate only its ZIP dependency/API.
             with tarfile.open(patch_dir / "cairo-vm-3.2.0.crate") as archive:

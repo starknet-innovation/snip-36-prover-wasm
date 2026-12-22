@@ -1,0 +1,36 @@
+diff --git a/crates/stwo/src/prover/backend/simd/column.rs b/crates/stwo/src/prover/backend/simd/column.rs
+index c343411..3f5bdf5 100644
+--- a/crates/stwo/src/prover/backend/simd/column.rs
++++ b/crates/stwo/src/prover/backend/simd/column.rs
+@@ -233,7 +233,11 @@ impl Column<BaseField> for BaseColumn {
+     }
+ 
+     fn release_spare(&mut self) {
+-        release_pages(self.data.spare_capacity_mut());
++        if cfg!(target_family = "wasm") {
++            self.data.shrink_to_fit();
++        } else {
++            release_pages(self.data.spare_capacity_mut());
++        }
+     }
+ }
+ 
+diff --git a/crates/stwo/src/prover/mempool.rs b/crates/stwo/src/prover/mempool.rs
+index 7a2b215..db40497 100644
+--- a/crates/stwo/src/prover/mempool.rs
++++ b/crates/stwo/src/prover/mempool.rs
+@@ -91,8 +91,12 @@ impl<B: ColumnOps<BaseField>> BaseColumnPool<B> {
+         }
+         // Fresh buffers close to the largest size seen are allocated with room for the next
+         // size: the capacity is only reserved, its pages are not touched before they are used.
+-        let capacity_log_size =
+-            if log_size + 3 >= largest { (log_size + 1).min(largest) } else { log_size };
++        // WebAssembly has no untouched pages: there a reserve would take real memory.
++        let capacity_log_size = if !cfg!(target_family = "wasm") && log_size + 3 >= largest {
++            (log_size + 1).min(largest)
++        } else {
++            log_size
++        };
+         let mut buffer = Col::<B, BaseField>::zeros(1 << capacity_log_size);
+         if capacity_log_size > log_size && !buffer.truncate(1 << log_size) {
+             buffer = Col::<B, BaseField>::zeros(1 << log_size);

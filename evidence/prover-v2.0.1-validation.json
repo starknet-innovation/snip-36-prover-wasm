@@ -1,0 +1,183 @@
+{
+  "date": "2026-12-22",
+  "backend_source_url": "https://github.com/starknet-innovation/snip-36-prover-backend/tree/0e378d3a2c27e2efe5856f9e77b05604ec466de9",
+  "pins": {
+    "backend_release": "v2.0.0",
+    "backend": "0e378d3a2c27e2efe5856f9e77b05604ec466de9",
+    "deps_release": "deps-v17",
+    "sequencer": "148de44521b49e32c5a675e287572768932cc99e",
+    "prover_sequencer": "1e9fb7a3c3aca31105a997a0f41e9928db913bc8",
+    "transaction_service_proving": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
+    "rust": "nightly-2026-11-30",
+    "executor_rust": "1.96.1",
+    "executor_wasm_bindgen": "0.2.105",
+    "program_hash": "0x1c7be3225dfb33359b3ba9ffbe1542b7da27879b6d89f47b967e512463fd324",
+    "proof_version": "0x50524f4f4632",
+    "prover_profile": "low-memory-v2",
+    "stock_evidence": "evidence/backend-main-9f8b033-validation.json",
+    "low_memory_patch_sha256": "f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751",
+    "wasm_pool_patch_sha256": "ce2cf1c0fed9989bdaf9678f3ed69e858b3f11206df96ec19cb07cdce655cd41"
+  },
+  "source_identity": {
+    "pins_sha256": "afd80684d92f10bf5015c3638cb3538535be196919b094c86697f399b6cdb7b7",
+    "executor_patch_sha256": "966f887b7f1b05c35e20b2dd55e57f78c6220733ee11a2004bb84985bafaf447",
+    "prover_patch_sha256": "de6373bde7fce57a8fe6a4897c1bbae32a730a8f62e67246416d3dae2e00e34f",
+    "wasm_bindgen_patch_sha256": "7cdfd72c58e9319629fea4c3a6a02e153d300b18e5d045b5bb3c2b0cfa7bc263"
+  },
+  "modules": {
+    "web/sequencer-prover.wasm": {
+      "path": "web/sequencer-prover.wasm",
+      "bytes": 69429950,
+      "sha256": "482e0b45b8067dc0ff479299d3b4e6ac45cf19553e13c9eab78d915365de970e"
+    }
+  },
+  "module_scope": "Local macOS arm64 build on one 36 GB Mac. Release modules must come from CI on the merge commit.",
+  "native_verifier": {
+    "revision": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
+    "upstream_implementation_unchanged": true,
+    "binary_sha256": "dd18bc4543883b44d3fad7ec9b9c2a03ff444805d216b61f787bb1e2da8209ce"
+  },
+  "stock_proofs": "Generated with the unpatched native prover from the same fixture PIEs and compared byte for byte with the Chromium proofs.",
+  "workloads": [
+    {
+      "name": "balance",
+      "pie_sha256": "0662bae8039ea9964db44ff3efe37e7d722f71e733fffa98d01c4d27ed45474e",
+      "proof_sha256": "96a2e7bdb96aa7cb41e50d605a30bc08922a015949c0f3ead05cca15f6192d89",
+      "proof_bytes": 282819,
+      "byte_identical_to_stock_v2": true,
+      "native_verified": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      },
+      "browser_report": {
+        "runtime": "browser Worker memory64",
+        "prover_build": "standard",
+        "wasm_bytes": 69429950,
+        "wasm_sha256": "482e0b45b8067dc0ff479299d3b4e6ac45cf19553e13c9eab78d915365de970e",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+        "pie_sha256": "0662bae8039ea9964db44ff3efe37e7d722f71e733fffa98d01c4d27ed45474e",
+        "proof_sha256": "96a2e7bdb96aa7cb41e50d605a30bc08922a015949c0f3ead05cca15f6192d89",
+        "proof_bytes": 282819,
+        "load_ms": 91.64999999850988,
+        "init_ms": 148.625,
+        "prove_ms": 99035.70499999821,
+        "total_ms": 99280.25,
+        "wasm_linear_memory_bytes": 3338469376,
+        "webcrypto_random_calls": 0,
+        "webcrypto_random_bytes": 0,
+        "rust_requested_live_bytes": 615087873,
+        "rust_requested_peak_bytes": 2684164688,
+        "backend_release": "v2.0.0",
+        "proving_revision": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
+        "scope": "V2 recursive proving in browser; native verification separate",
+        "fresh_worker_ms": 99311.86999999732,
+        "harness_call_ms": 102423.53587499999,
+        "browser_process_peak_bytes": 4046143488,
+        "browser_process_rss_sum_bytes": 4046143488,
+        "browser_process_memory_error": null,
+        "browser_process_memory_scope": "500 ms sampled summed Chromium-family RSS; shared pages may be counted multiple times"
+      }
+    },
+    {
+      "name": "coinflip-heads",
+      "pie_sha256": "b1f45fdd39f26fa25dde218fed754bd4e9088e06ac5ac95b6b19e339013ce58c",
+      "proof_sha256": "bdf43dcff941e0565019b3144fdbb67b06a7b789b9ee5c426339bf6cad278815",
+      "proof_bytes": 278539,
+      "byte_identical_to_stock_v2": true,
+      "native_verified": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      },
+      "browser_report": {
+        "runtime": "browser Worker memory64",
+        "prover_build": "standard",
+        "wasm_bytes": 69429950,
+        "wasm_sha256": "482e0b45b8067dc0ff479299d3b4e6ac45cf19553e13c9eab78d915365de970e",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+        "pie_sha256": "b1f45fdd39f26fa25dde218fed754bd4e9088e06ac5ac95b6b19e339013ce58c",
+        "proof_sha256": "bdf43dcff941e0565019b3144fdbb67b06a7b789b9ee5c426339bf6cad278815",
+        "proof_bytes": 278539,
+        "load_ms": 92.0949999988079,
+        "init_ms": 148.1300000026822,
+        "prove_ms": 133406.8049999997,
+        "total_ms": 133661.3999999985,
+        "wasm_linear_memory_bytes": 3340828672,
+        "webcrypto_random_calls": 0,
+        "webcrypto_random_bytes": 0,
+        "rust_requested_live_bytes": 615094345,
+        "rust_requested_peak_bytes": 2683823486,
+        "backend_release": "v2.0.0",
+        "proving_revision": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
+        "scope": "V2 recursive proving in browser; native verification separate",
+        "fresh_worker_ms": 133693.9600000009,
+        "harness_call_ms": 136947.676041,
+        "browser_process_peak_bytes": 2728869888,
+        "browser_process_rss_sum_bytes": 358350848,
+        "browser_process_memory_error": null,
+        "browser_process_memory_scope": "500 ms sampled summed Chromium-family RSS; shared pages may be counted multiple times"
+      }
+    },
+    {
+      "name": "coinflip-tails",
+      "pie_sha256": "8a120a0c7594a55f05acffa433e612708fa2e5509ab1d5749c36fc3ec61e9b8b",
+      "proof_sha256": "3e75642780e8634fa851e3a0627f16dfee5dffe0eab2d0ba1a99fb3007358525",
+      "proof_bytes": 277411,
+      "byte_identical_to_stock_v2": true,
+      "native_verified": true,
+      "negative_controls": {
+        "proof": {
+          "rejected": true,
+          "exit_code": 1
+        },
+        "statement": {
+          "rejected": true,
+          "exit_code": 1
+        }
+      },
+      "browser_report": {
+        "runtime": "browser Worker memory64",
+        "prover_build": "standard",
+        "wasm_bytes": 69429950,
+        "wasm_sha256": "482e0b45b8067dc0ff479299d3b4e6ac45cf19553e13c9eab78d915365de970e",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+        "pie_sha256": "8a120a0c7594a55f05acffa433e612708fa2e5509ab1d5749c36fc3ec61e9b8b",
+        "proof_sha256": "3e75642780e8634fa851e3a0627f16dfee5dffe0eab2d0ba1a99fb3007358525",
+        "proof_bytes": 277411,
+        "load_ms": 120.22500000149012,
+        "init_ms": 179.1850000023842,
+        "prove_ms": 124380.11999999732,
+        "total_ms": 124685.22500000149,
+        "wasm_linear_memory_bytes": 3340828672,
+        "webcrypto_random_calls": 0,
+        "webcrypto_random_bytes": 0,
+        "rust_requested_live_bytes": 615093217,
+        "rust_requested_peak_bytes": 2683823162,
+        "backend_release": "v2.0.0",
+        "proving_revision": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",
+        "scope": "V2 recursive proving in browser; native verification separate",
+        "fresh_worker_ms": 124726.53499999642,
+        "harness_call_ms": 128317.106708,
+        "browser_process_peak_bytes": 2998386688,
+        "browser_process_rss_sum_bytes": 316604416,
+        "browser_process_memory_error": null,
+        "browser_process_memory_scope": "500 ms sampled summed Chromium-family RSS; shared pages may be counted multiple times"
+      }
+    }
+  ],
+  "network_transactions_submitted": 0,
+  "scope": "Offline verification of the three committed fixtures. These measurements do not cover 8 GB or 16 GB computers."
+}

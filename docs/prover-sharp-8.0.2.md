@@ -2,12 +2,11 @@
 
 StarkWare moved the V2 recursive circuit to a new preprocessed root. A gateway on the new circuit
 refuses proofs of the old one with `INVALID_PROOF` and `Unknown preprocessed root`. Sepolia has done so
-since 22 December 2026. Browser releases through v1.1.2 produce old-circuit proofs. Browser v2.0.0
-produces new-circuit proofs. This breaks proof compatibility even though the JavaScript API stays
-the same. An application that serves both kinds of
-network needs both modules.
+since 22 December 2026. Browser releases through v1.1.2 produce old-circuit proofs. Browser v2.0.0 and later
+produce new-circuit proofs. This breaks proof compatibility even though the JavaScript API stays
+the same. Applications serving both kinds of network need both modules.
 
-| | Up to v1.1.2 | v2.0.0 |
+| | Up to v1.1.2 | From v2.0.0 |
 | --- | --- | --- |
 | Proving revision | `e0035ffc8` | `9ec459a77` |
 | Proof header (version, circuit root) | `02040009 8446bd35...` | `02040060 52890aec...` |
@@ -25,6 +24,10 @@ memory64 ABI, allocation metrics and the 16 bit lane change below.
 `patches/prover/low-memory-v2.patch` is copied byte for byte from backend `v2.0.0` at
 `0e378d3a2c27e2efe5856f9e77b05604ec466de9`, path `vendor/low-memory-prover/proving-v2.patch`. SHA-256:
 `f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751`. Preparation checks the digest and applies the patch after portability.
+
+Starting with v2.0.1, preparation verifies `patches/prover/wasm-pool.patch` against
+`wasm_pool_patch_sha256` in `pins.json` and applies it after the backend patch.
+It changes only [column pool allocation on WASM](#column-pool-on-wasm).
 
 The executor does not move. It stays on sequencer `148de44521` and Cairo 2.22.0. `prover_sequencer` in
 `pins.json` names the sequencer that selects this proving revision. Both have the same virtual-OS
@@ -47,22 +50,46 @@ targets keep `u16` lanes. No range check is removed. `test_packed_uint16_matches
 operation with scalar `u16`; proofs are also compared byte for byte with the unpatched native prover,
 which does not contain this change.
 
+## Column pool on WASM
+
+The low-memory patch allocates many column buffers with room for the next size, about double, so that a
+later request can grow them in place. On native systems, reserved pages can stay unbacked until first use.
+In WASM, reserved capacity counts toward linear memory, which never shrinks. With the new circuit it cost about 1.5 GB.
+
+On WASM, `BaseColumnPool::take_or_alloc` requests the exact size for new buffers.
+When a buffer is shortened, `release_spare` calls `shrink_to_fit` so the allocator can reuse
+the extra space. The allocator may briefly hold both buffers if it has to copy the data.
+Native builds retain the original allocation and page release behavior.
+
 ## Memory and time
 
-The new circuit needs more of both than v1.1.2. Single runs on one Apple silicon Mac with 36 GB, in
-headless Chromium. The old column is the [v1.4.2 record](../evidence/backend-v1.4.2-validation.json), made
-on another day, so read the times as an indication.
+Each fixture ran once per build in headless Chromium on one Apple silicon Mac with 36 GB of RAM.
+Timing varies between runs. Sampled RSS sums memory across Chromium processes and can count
+shared pages more than once. See the measurement records for [v1.1.2](../evidence/backend-v1.4.2-validation.json),
+[v2.0.0](../evidence/backend-main-9f8b033-validation.json) and
+[v2.0.1](../evidence/prover-v2.0.1-validation.json).
 
-| Fixture | WASM memory | Requested Rust heap, peak | Chromium processes, sampled RSS | Prove |
+| Fixture | Metric | v1.1.2 | v2.0.0 | v2.0.1 |
 | --- | --- | --- | --- | --- |
-| balance | 3.20 to 4.92 GB | 2.35 to 3.59 GB | 3.95 to 5.62 GB | 71 to 98 s |
-| coinflip-heads | 3.21 to 4.92 GB | 2.35 to 3.59 GB | 3.97 to 5.65 GB | 72 to 105 s |
-| coinflip-tails | 3.22 to 4.92 GB | 2.35 to 3.59 GB | 3.07 to 5.66 GB | 76 to 101 s |
+| balance | WASM memory | 3.20 GB | 4.92 GB | 3.34 GB |
+| | Chromium processes, sampled RSS | 3.95 GB | 5.62 GB | 4.05 GB |
+| | Prove | 71 s | 98 s | 99 s |
+| coinflip-heads | WASM memory | 3.21 GB | 4.92 GB | 3.34 GB |
+| | Chromium processes, sampled RSS | 3.97 GB | 5.65 GB | 2.73 GB |
+| | Prove | 72 s | 105 s | 133 s |
+| coinflip-tails | WASM memory | 3.22 GB | 4.92 GB | 3.34 GB |
+| | Chromium processes, sampled RSS | 3.07 GB | 5.66 GB | 3.00 GB |
+| | Prove | 76 s | 101 s | 124 s |
 
-A larger workload, measured with both modules one after the other in the same installed Chrome, went from
-3.57 to 4.91 GB of WASM memory and from 103 to 123 s, while its requested heap stayed at about 3.6 GB. The
-growth is in the recursive stage. Part of it is probably fragmentation, which has not been confirmed.
-Computers with 8 GB of memory have not been tested and may not finish a proof.
+Earlier measurements of a larger workload used three runs per module in the same installed Chrome. These runs used the original pool patch candidate and were separate from the fixture rebuild above.
+
+| | v1.1.2 | v2.0.0 | v2.0.1 |
+| --- | --- | --- | --- |
+| WASM memory | 3.57 GB | 4.91 GB | 3.38 GB |
+| Renderer peak footprint | 3.81 GB | 5.09 to 5.13 GB | 3.56 to 3.58 GB |
+| Prove, with start | 103 to 105 s | 123 to 124 s | 123 to 125 s |
+
+Computers with 8 GB or 16 GB of memory have not been tested.
 
 ## Reproduce the offline proof checks
 
