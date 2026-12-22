@@ -1,5 +1,5 @@
 {
-  "release": "v1.1.2",
+  "release": "v2.0.0",
   "repository": "starknet-innovation/snip-36-prover-wasm",
   "assets": [
     {
@@ -11,10 +11,10 @@
     {
       "name": "prover.wasm",
       "path": "web/sequencer-prover.wasm",
-      "bytes": 76739466,
-      "sha256": "5d8170484a5eebc82ca9c6d650bfb3eb639d8e4313ef89df1e3c3a326ff64918"
+      "bytes": 69461373,
+      "sha256": "06a75c9c7b45fcdaebf46bbb5a2bcf8f99f1e6202d34b061e83657c7d4351116"
     }
   ],
   "release_status": "published",
-  "backend_release": "v1.4.2"
+  "backend_release": "v2.0.0"
 }
