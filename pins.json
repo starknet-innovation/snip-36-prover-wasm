@@ -1,7 +1,7 @@
 {
-  "backend_release": "main-9f8b033",
-  "backend": "9f8b033d9834b787a76cb2bba9013d872049f3aa",
-  "deps_release": "unreleased",
+  "backend_release": "v2.0.0",
+  "backend": "0e378d3a2c27e2efe5856f9e77b05604ec466de9",
+  "deps_release": "deps-v17",
   "sequencer": "148de44521b49e32c5a675e287572768932cc99e",
   "prover_sequencer": "1e9fb7a3c3aca31105a997a0f41e9928db913bc8",
   "transaction_service_proving": "9ec459a77b4f10589b636a54d8e0ac50c63c05c6",

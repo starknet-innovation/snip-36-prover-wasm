@@ -1,6 +1,6 @@
 # Building from pinned source
 
-The current source adopts the prover of backend `main` at `9f8b033` (SHARP 8.0.2 RC1): the transaction-service `starkware-libs/proving` monorepo at `9ec459a77b4f10589b636a54d8e0ac50c63c05c6`. The executor stays on sequencer `148de44521b49e32c5a675e287572768932cc99e`. See [the prover layers](prover-sharp-8.0.2.md) for what changed.
+The current source adopts the prover of backend `v2.0.0` with `deps-v17` (SHARP 8.0.2 RC1): the transaction-service `starkware-libs/proving` monorepo at `9ec459a77b4f10589b636a54d8e0ac50c63c05c6`. The executor stays on sequencer `148de44521b49e32c5a675e287572768932cc99e`. See [the prover layers](prover-sharp-8.0.2.md) for what changed.
 
 **v1.2.0 is not published yet.** `npm run assets` still names v1.1.2, whose modules make old-circuit proofs, and refuses to download them for this source. Build both modules below until the v1.2.0 release record is committed.
 

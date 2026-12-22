@@ -1,6 +1,6 @@
-// Backend main 9f8b033 (SHARP 8.0.2 RC1) transaction-service profile. Keep pins.json in sync.
+// Backend v2.0.0 (SHARP 8.0.2 RC1) transaction-service profile. Keep pins.json in sync.
 // SEQUENCER_REVISION is the executor source; the prover comes from PROVING_REVISION.
-export const BACKEND_RELEASE = "main-9f8b033";
+export const BACKEND_RELEASE = "v2.0.0";
 export const SEQUENCER_REVISION = "148de44521b49e32c5a675e287572768932cc99e";
 export const PROVING_REVISION = "9ec459a77b4f10589b636a54d8e0ac50c63c05c6";
 export const PROGRAM =

@@ -21,10 +21,9 @@ are unchanged.
 `9ec459a77b4f10589b636a54d8e0ac50c63c05c6`: output transport, target support, worker-local execution,
 memory64 ABI, allocation metrics and the 16 bit lane change below.
 
-`patches/prover/low-memory-v2.patch` is copied byte for byte from backend `main` at
-`9f8b033d9834b787a76cb2bba9013d872049f3aa`, path `vendor/low-memory-prover/proving-v2.patch`. SHA-256:
-`f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751`. There is no backend release with
-this patch yet. Preparation checks the digest and applies the patch after portability.
+`patches/prover/low-memory-v2.patch` is copied byte for byte from backend `v2.0.0` at
+`0e378d3a2c27e2efe5856f9e77b05604ec466de9`, path `vendor/low-memory-prover/proving-v2.patch`. SHA-256:
+`f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751`. Preparation checks the digest and applies the patch after portability.
 
 The executor does not move. It stays on sequencer `148de44521` and Cairo 2.22.0. `prover_sequencer` in
 `pins.json` names the sequencer that selects this proving revision. Both have the same virtual-OS
@@ -80,3 +79,12 @@ with the unpatched native verifier, and requires a changed proof and a changed s
 CI runs the same checks. The stock hashes and the measurements are in
 [the validation record](../evidence/backend-main-9f8b033-validation.json); `stock_evidence` in
 `pins.json` names it, and `scripts/package-release.py` compares a release with it.
+
+For a second comparison against the optimized Rust backend, use a local backend repository
+containing the v2.0.0 tag. The script checks the tag commit and patch bytes, builds the tag's
+locked native `check-v2` harness without the browser patches, and compares each verified proof
+byte for byte with the Chromium output.
+
+```sh
+scripts/compare-backend.sh ../snip-36-prover-backend artifacts/v142-corpus artifacts/v142-proofs
+```

@@ -20,7 +20,7 @@ spec.loader.exec_module(prepare)
 class LowMemoryV2(unittest.TestCase):
     def test_reviewed_release_patch_is_exact(self):
         pins = json.loads((ROOT / 'pins.json').read_text())
-        self.assertEqual(pins['backend_release'], 'main-9f8b033')
+        self.assertEqual(pins['backend_release'], 'v2.0.0')
         self.assertEqual(pins['prover_profile'], 'low-memory-v2')
         self.assertEqual(pins['low_memory_patch_sha256'],
                          'f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751')
