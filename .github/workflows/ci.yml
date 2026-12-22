@@ -133,7 +133,7 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: 2
-      OFFLINE_STOCK_EVIDENCE: evidence/release-v1.0.0.json
+      OFFLINE_STOCK_EVIDENCE: evidence/backend-main-9f8b033-validation.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

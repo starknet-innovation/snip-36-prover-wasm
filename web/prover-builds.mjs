@@ -1,16 +1,16 @@
-// Backend v1.4.2 low-memory V2 is the supported runtime. Keep the V1 memory card visible as historical
+// The low-memory V2 build of the pinned circuit is the supported runtime. Keep the V1 memory card visible as historical
 // context, but never load its incompatible circuit into the V2 proof flow.
 import { BACKEND_RELEASE, PROVING_REVISION } from "./prover-profile.mjs";
 export const PROVER_BUILDS = Object.freeze({
   standard: Object.freeze({
     label: "Memory-optimised V2",
     available: true,
-    note: "v1.4.2 · V2 circuit · balance replay measurement",
+    note: "SHARP 8.0.2 V2 circuit · balance replay measurement",
     url: "./sequencer-prover.wasm",
-    peak_bytes: 2347735761,
-    linear_bytes: 3203596288,
-    prove_ms: 71341,
-    need: "about 5 GiB",
+    peak_bytes: 3589772896,
+    linear_bytes: 4919984128,
+    prove_ms: 97759,
+    need: "about 7 GiB",
   }),
   memory: Object.freeze({
     label: "Memory-optimised V1",

@@ -36,3 +36,8 @@ test("the V2 proof header rejects legacy versions and another circuit root", () 
   for (const truncated of [[], PROOF_HEADER.slice(0, 3), PROOF_HEADER])
     assert.throws(() => assertProofProfile(truncated), /pinned V2 circuit/);
 });
+
+test("the v1.4.2 circuit is rejected even though its version bytes match", () => {
+  const prior = Buffer.from("020400098446bd35fd2272efe19bf43aac7037b3b7e25e86d94170d95198245bbb8dc728b52ffd", "hex");
+  assert.throws(() => assertProofProfile(prior), /pinned V2 circuit/);
+});

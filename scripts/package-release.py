@@ -131,9 +131,13 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
         if receipt['assets'].get(path) != value:
             raise ValueError(f'CI receipt does not describe {path}')
 
-    # Proofs from these modules must equal the stock V2 proofs recorded by the current release.
-    current = json.loads((root / 'assets.json').read_text())['release']
-    reference = {w['name']: w for w in json.loads((root / f'evidence/release-{current}.json').read_text())['workloads']}
+    # Proofs from these modules must equal the stock V2 proofs recorded for the pinned circuit. A release
+    # that changes the circuit cannot be compared with the release before it, so pins.json names the record.
+    current = pins['stock_evidence']
+    stock = json.loads((root / current).read_text())
+    if stock['pins']['transaction_service_proving'] != pins['transaction_service_proving']:
+        raise ValueError(f'{current} records stock proofs of another proving revision')
+    reference = {w['name']: w for w in stock['workloads']}
     workloads = []
     for name in WORKLOADS:
         base = proofs / 'v142-proofs'

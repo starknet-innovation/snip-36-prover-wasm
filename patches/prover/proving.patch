@@ -9,7 +9,7 @@ index 1911f7adc..dc963491e 100644
      # stwo
      "crates/stwo",
      "crates/air-utils",
-@@ -223,3 +224,8 @@ opt-level = 3
+@@ -223,3 +224,9 @@ opt-level = 3
  [profile.samply]
  inherits = "release"
  debug = true
@@ -17,6 +17,7 @@ index 1911f7adc..dc963491e 100644
 +[patch.crates-io]
 +xxhash-rust = { path = "vendor/xxhash-rust-0.8.18" }
 +zstd-sys = { path = "vendor/zstd-sys-2.0.16+zstd.1.5.7" }
++zip = { path = "vendor/zip-9.9.0" }
 +getrandom02 = { package = "getrandom", path = "vendor/getrandom-0.2.17" }
 diff --git a/crates/cairo-program-runner-lib/Cargo.toml b/crates/cairo-program-runner-lib/Cargo.toml
 index 393922efb..9a0bee3e0 100644
@@ -601,3 +602,163 @@ index 000000000..97e24a9a0
 +
 +#[unsafe(no_mangle)]
 +pub extern "C" fn spike_measure() { METRICS.with(|x| *x.borrow_mut() = crate::alloc_metrics::snapshot().into_bytes()); }
+diff --git a/crates/common/src/prover_types/simd.rs b/crates/common/src/prover_types/simd.rs
+index 3ce7e65..040c534 100644
+--- a/crates/common/src/prover_types/simd.rs
++++ b/crates/common/src/prover_types/simd.rs
+@@ -48,25 +48,61 @@ impl BitAnd for PackedBool {
+     }
+ }
+ 
++// On WASM the 16 bit lanes are held in 32 bit lanes, always at most 0xFFFF. LLVM 22 and 23 compile
++// the shift of a narrowed lane without the narrowing in large functions there, so a value could
++// keep bit 16. The operations below give the same results as the `u16` lanes used elsewhere.
++#[cfg(target_family = "wasm")]
++type UInt16Lanes = Simd<u32, N_LANES>;
++#[cfg(not(target_family = "wasm"))]
++type UInt16Lanes = Simd<u16, N_LANES>;
++
++/// Keeps the low 16 bits of each lane.
++#[cfg(target_family = "wasm")]
++#[inline(always)]
++fn narrow(value: Simd<u32, N_LANES>) -> UInt16Lanes {
++    value & Simd::splat(0xFFFF)
++}
++#[cfg(not(target_family = "wasm"))]
++#[inline(always)]
++fn narrow(value: Simd<u32, N_LANES>) -> UInt16Lanes {
++    value.cast()
++}
++
++/// Brings the result of an addition or a left shift back to 16 bits.
++#[cfg(target_family = "wasm")]
++#[inline(always)]
++fn wrap(value: UInt16Lanes) -> UInt16Lanes {
++    narrow(value)
++}
++#[cfg(not(target_family = "wasm"))]
++#[inline(always)]
++fn wrap(value: UInt16Lanes) -> UInt16Lanes {
++    value
++}
++
++/// Shift amounts are taken modulo 16, as `Simd<u16, _>` does.
++#[inline(always)]
++fn shift_amount(value: UInt16Lanes) -> UInt16Lanes {
++    value & Simd::splat(15)
++}
++
+ #[derive(Copy, Clone, Debug, Default)]
+ pub struct PackedUInt16 {
+-    value: Simd<u16, N_LANES>,
++    value: UInt16Lanes,
+ }
+ 
+ impl PackedUInt16 {
+     pub fn broadcast(value: UInt16) -> Self {
+-        Self { value: Simd::splat(value.value) }
++        Self { value: Simd::splat(value.value.into()) }
+     }
+     pub fn from_array(arr: [UInt16; N_LANES]) -> Self {
+-        // Safe because UInt16 is u16.
+-        unsafe { Self { value: Simd::from_array(transmute::<[UInt16; 16], [u16; 16]>(arr)) } }
++        Self { value: Simd::from_array(arr.map(|x| x.value.into())) }
+     }
+     pub fn as_array(&self) -> [UInt16; N_LANES] {
+-        // Safe because UInt16 is u16.
+-        unsafe { transmute(self.value.to_array()) }
++        self.value.to_array().map(|value| UInt16 { value: value as u16 })
+     }
+     pub fn from_m31(val: PackedM31) -> Self {
+-        Self { value: val.into_simd().cast() }
++        Self { value: narrow(val.into_simd()) }
+     }
+ }
+ 
+@@ -81,7 +117,7 @@ impl Add for PackedUInt16 {
+     type Output = Self;
+ 
+     fn add(self, rhs: Self) -> Self::Output {
+-        Self { value: self.value + rhs.value }
++        Self { value: wrap(self.value + rhs.value) }
+     }
+ }
+ 
+@@ -96,14 +132,14 @@ impl Shl for PackedUInt16 {
+     type Output = Self;
+ 
+     fn shl(self, rhs: Self) -> Self::Output {
+-        Self { value: self.value << rhs.value }
++        Self { value: wrap(self.value << shift_amount(rhs.value)) }
+     }
+ }
+ impl Shr for PackedUInt16 {
+     type Output = Self;
+ 
+     fn shr(self, rhs: Self) -> Self::Output {
+-        Self { value: self.value >> rhs.value }
++        Self { value: self.value >> shift_amount(rhs.value) }
+     }
+ }
+ impl BitAnd for PackedUInt16 {
+@@ -156,11 +192,11 @@ impl PackedUInt32 {
+     }
+ 
+     pub fn low(&self) -> PackedUInt16 {
+-        PackedUInt16 { value: (self.simd & Simd::splat(0xFFFF)).cast() }
++        PackedUInt16 { value: narrow(self.simd) }
+     }
+ 
+     pub fn high(&self) -> PackedUInt16 {
+-        PackedUInt16 { value: (self.simd >> 16).cast() }
++        PackedUInt16 { value: narrow(self.simd >> 16) }
+     }
+ 
+     pub fn from_limbs([low, high]: [PackedM31; 2]) -> Self {
+@@ -622,6 +658,46 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn test_packed_uint16_matches_u16() {
++        let mut rng = SmallRng::seed_from_u64(0u64);
++        const EDGES: [u32; 9] = [0, 1, 0x7FFF, 0x8000, 0xFFFF, 0x10000, 0x100FF, 0x1FFFF, P - 1];
++        for _ in 0..1000 {
++            let mut word = || match rng.random::<u32>() % 3 {
++                0 => EDGES[rng.random::<u32>() as usize % EDGES.len()],
++                _ => rng.random::<u32>() % P,
++            };
++            let (a, b): ([u32; N_LANES], [u32; N_LANES]) =
++                (std::array::from_fn(|_| word()), std::array::from_fn(|_| word()));
++            let [pa, pb] =
++                [a, b].map(|x| PackedUInt16::from_m31(PackedM31::from_array(x.map(M31))));
++            let check = |packed: PackedUInt16, scalar: &dyn Fn(u16, u16) -> u16| {
++                let expected = std::array::from_fn(|i| scalar(a[i] as u16, b[i] as u16));
++                assert_eq!(packed.as_array().map(|x| x.value), expected);
++                assert_eq!(packed.as_m31().to_array(), expected.map(|x| M31(x.into())));
++            };
++            check(pa, &|x, _| x);
++            check(
++                PackedUInt16::from_array(a.map(|value| UInt16 { value: value as u16 })),
++                &|x, _| x,
++            );
++            check(pa + pb, &|x, y| x.wrapping_add(y));
++            check(pa & pb, &|x, y| x & y);
++            check(pa | pb, &|x, y| x | y);
++            check(pa ^ pb, &|x, y| x ^ y);
++            check(pa >> pb, &|x, y| x.wrapping_shr(y.into()));
++            check(pa << pb, &|x, y| x.wrapping_shl(y.into()));
++            let one = PackedUInt16::broadcast(UInt16 { value: 1 });
++            check(pa % (pb | one), &|x, y| x % (y | 1));
++
++            let words = PackedUInt32::from_array(a.map(|value| UInt32 { value }));
++            let nine = PackedUInt16::broadcast(UInt16 { value: 9 });
++            check(words.low() >> nine, &|x, _| x >> 9);
++            let high = words.high().as_array().map(|x| u32::from(x.value));
++            assert_eq!(high, a.map(|x| x >> 16));
++        }
++    }
++
+     fn rand_f252(rng: &mut SmallRng) -> Felt252 {
+         Felt252 { limbs: [rng.random(), rng.random(), rng.random(), 0] }
+     }

@@ -56,6 +56,6 @@ are outside this executor update and remain unchanged.
 Cairo 2.22's dependency graph (salsa 0.28) declares `rust-version = "1.95"`, so the
 executor builds with Rust 1.96.1 (`executor_rust` in `pins.json`), the release the
 pinned sequencer selects in its own `rust-toolchain.toml`. The prover and native
-verifier keep `nightly-2026-01-15`. The lock update for Cairo 2.22 also moves the
+verifier use the nightly in `rust`. The lock update for Cairo 2.22 also moves the
 unbuilt optional `cairo-native` entry to 0.9.0-rc.10, the release matching these
 Cairo crates; the browser executor never enables it.

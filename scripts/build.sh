@@ -32,7 +32,7 @@ rustflags() { local IFS=$'\x1f'; export CARGO_ENCODED_RUSTFLAGS="$*$remap"; }
 if [[ "$mode" == executor ]]; then
   rustup toolchain install 1.96.1 --profile minimal --target wasm32-unknown-unknown
 else
-  rustup toolchain install nightly-2026-01-15 --profile minimal --component rust-src --target wasm32-unknown-unknown
+  rustup toolchain install nightly-2026-11-30 --profile minimal --component rust-src --target wasm32-unknown-unknown
 fi
 case "$mode" in
  prover|prover-baseline)
@@ -49,7 +49,7 @@ case "$mode" in
   source=proving
   target=target-prover
   if [[ "$mode" == prover-baseline ]]; then source=proving-baseline; target=target-prover-baseline; fi
-  CARGO_TARGET_DIR="$PWD/build/$target" cargo +nightly-2026-01-15 rustc --locked --release --manifest-path "build/$source/Cargo.toml" --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p snip36-browser-prover --no-default-features -- -C link-arg=-zstack-size=8388608 -C link-arg=--max-memory=17179869184
+  CARGO_TARGET_DIR="$PWD/build/$target" cargo +nightly-2026-11-30 rustc --locked --release --manifest-path "build/$source/Cargo.toml" --target wasm64-unknown-unknown -Z build-std=std,panic_abort -p snip36-browser-prover --no-default-features -- -C link-arg=-zstack-size=8388608 -C link-arg=--max-memory=17179869184
   module=build/$target/wasm64-unknown-unknown/release/snip36_browser_prover.wasm
   module_sha=$(shasum -a 256 "$module" | cut -d ' ' -f 1)
   mkdir -p build/wasm
@@ -77,7 +77,7 @@ case "$mode" in
   build/tools/bin/wasm-bindgen --target web --out-dir web/auth build/target-executor/wasm32-unknown-unknown/release/browser_virtual_os.wasm
   ;;
  native)
-  CARGO_TARGET_DIR="$PWD/build/target-native" cargo +nightly-2026-01-15 build --locked --release --manifest-path build/native-prover/Cargo.toml -p privacy-prove --example spike_native
+  CARGO_TARGET_DIR="$PWD/build/target-native" cargo +nightly-2026-11-30 build --locked --release --manifest-path build/native-prover/Cargo.toml -p privacy-prove --example spike_native
   ;;
  *) exit 2;;
 esac
