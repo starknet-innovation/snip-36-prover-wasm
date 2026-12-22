@@ -2,7 +2,7 @@
 
 **Breaking change in [browser v2.0.0](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v2.0.0).** Sepolia requires the SHARP 8.0.2 RC1 circuit as of 22 December 2026. Networks that still require the previous circuit need [v1.1.2](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v1.1.2). The proof header changed even though `PROOF2`, the virtual OS program hash and the JavaScript API stayed the same. See [the compatibility notes](docs/prover-sharp-8.0.2.md).
 
-**Browser v2.0.1 is in development.** The WASM column pool now allocates only the capacity it needs. [Build both modules from source](docs/build.md) to use the fix. The download manifest still selects v2.0.0 and cannot verify this source revision. The browser prover uses [backend v2.0.0](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v2.0.0) with `deps-v17` and proving revision `9ec459a77`. The executor stays on sequencer `148de44521` with Cairo 2.22.0 and Sierra 1.10.0 support. [Release validation](evidence/release-v2.0.0.json) and [build provenance](evidence/release-v2.0.0-build-provenance.json) cover the three byte-identical builds, stock proof equality and independent native verification.
+[Browser v2.0.1](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v2.0.1) reduces WASM linear memory from 4.92 GB to 3.34 GB on the three recorded fixtures. Run `npm ci --ignore-scripts && npm run assets` from this checkout to download and verify both modules. The browser prover uses [backend v2.0.0](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v2.0.0) with `deps-v17` and proving revision `9ec459a77`. The executor stays on sequencer `148de44521` with Cairo 2.22.0 and Sierra 1.10.0 support. [Release validation](evidence/release-v2.0.1.json) and [build provenance](evidence/release-v2.0.1-build-provenance.json) cover the three byte-identical builds, stock proof equality and independent native verification.
 
 The Sepolia bank is deployed and funded for V2; its class and proof profile are checked on-chain before new play. Earlier V1 rounds remain on their original bank through the separate recovery view.
 
@@ -44,11 +44,11 @@ A real browser-generated proof was accepted in [transaction `0x60e1…bd30d`](ht
 
 Use Node.js 24+ and recent Chromium with WebAssembly memory64 support. The [v2.0.1 fixture measurements](evidence/prover-v2.0.1-validation.json) come from one Mac with 36 GB of RAM. Each proof used about 3.34 GB of WASM linear memory. Larger workloads may need more memory. Computers with 8 GB or 16 GB have not been tested.
 
-[Build both modules](docs/build.md) before running these commands.
+You can also [build both modules from source](docs/build.md).
 
 ```sh
 npm ci --ignore-scripts
-npm run assets           # Verify the modules you built (docs/build.md).
+npm run assets           # Download the release or verify a local build.
 npm test
 npm run demo:build
 npm run serve
@@ -56,7 +56,7 @@ npm run serve
 
 Open `http://127.0.0.1:8767`, paste a signed execution request and fixed-block source (or saved RPC capture), then choose **Execute and prove**. The replay lab performs read-only RPC acquisition. The separate live page submits transactions only through your connected wallet. For the automated flow, see [`docs/daily-e2e.md`](docs/daily-e2e.md). To execute and prove a virtual transaction against another contract from the command line, see [`docs/custom-transactions.md`](docs/custom-transactions.md).
 
-The source is distributed as pinned upstream checkouts plus browser portability patches. Modules remain outside Git. [`assets.json`](assets.json) records the low-memory V2 `v2.0.0` release with the Cairo 2.22 executor; source builds record platform-specific checksums and source identities in `build/source-assets.json`. See [`docs/build.md`](docs/build.md) for source reproduction and optional native verification.
+The source is distributed as pinned upstream checkouts plus browser portability patches. Modules remain outside Git. [`assets.json`](assets.json) records the low-memory V2 `v2.0.1` release with the Cairo 2.22 executor; source builds record platform-specific checksums and source identities in `build/source-assets.json`. See [`docs/build.md`](docs/build.md) for source reproduction and optional native verification.
 
 ## RPC endpoints
 
