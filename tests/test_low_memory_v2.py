@@ -27,6 +27,17 @@ class LowMemoryV2(unittest.TestCase):
         self.assertEqual(hashlib.sha256((ROOT / 'patches/prover/low-memory-v2.patch').read_bytes()).hexdigest(),
                          pins['low_memory_patch_sha256'])
 
+    def test_wasm_pool_patch_is_pinned_and_changes_only_the_pool(self):
+        pins = json.loads((ROOT / 'pins.json').read_text())
+        data = (ROOT / 'patches/prover/wasm-pool.patch').read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), pins['wasm_pool_patch_sha256'])
+        lines = data.decode().splitlines()
+        self.assertEqual([line for line in lines if line.startswith('+++ ')], [
+            '+++ b/crates/stwo/src/prover/backend/simd/column.rs',
+            '+++ b/crates/stwo/src/prover/mempool.rs'])
+        added = [line for line in lines if line.startswith('+') and not line.startswith('+++')]
+        self.assertEqual(sum('cfg!(target_family = "wasm")' in line for line in added), 2)
+
     def test_layered_preparation_is_repeatable_and_rejects_stock_receipts(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -44,21 +55,28 @@ class LowMemoryV2(unittest.TestCase):
             (patches / 'proving.patch').write_text(replacement('upstream', 'portable'))
             optimization = patches / 'low-memory-v2.patch'
             optimization.write_text(replacement('portable', 'optimized'))
+            pool = patches / 'wasm-pool.patch'
+            pool.write_text(replacement('optimized', 'exact'))
             (patches / 'lock').write_text('reviewed lock\n')
             with tarfile.open(patches / 'vendor.tar.gz', 'w:gz'):
                 pass
             expected = hashlib.sha256(optimization.read_bytes()).hexdigest()
+            pins = {'low_memory_patch_sha256': expected,
+                    'wasm_pool_patch_sha256': hashlib.sha256(pool.read_bytes()).hexdigest()}
             def run(low_memory):
                 prepare.prepare_browser(source, patches, 'proving.patch', 'lock',
                                         'vendor.tar.gz', low_memory=low_memory)
-            with patch.object(prepare, 'PINS', {'low_memory_patch_sha256': expected}):
+            with patch.object(prepare, 'PINS', pins):
                 run(True)
-                self.assertEqual((source / 'lib.rs').read_text(), 'optimized\n')
+                self.assertEqual((source / 'lib.rs').read_text(), 'exact\n')
                 run(True)
                 with self.assertRaisesRegex(RuntimeError, 'patch set changed'):
                     run(False)
-                with patch.object(prepare, 'PINS', {'low_memory_patch_sha256': '0' * 64}):
+                with patch.object(prepare, 'PINS', {**pins, 'low_memory_patch_sha256': '0' * 64}):
                     with self.assertRaisesRegex(ValueError, 'reviewed backend release'):
+                        run(True)
+                with patch.object(prepare, 'PINS', {**pins, 'wasm_pool_patch_sha256': '0' * 64}):
+                    with self.assertRaisesRegex(ValueError, 'WASM pool patch'):
                         run(True)
                 (source / 'lib.rs').write_text('edited\n')
                 with self.assertRaisesRegex(RuntimeError, 'sources changed'):

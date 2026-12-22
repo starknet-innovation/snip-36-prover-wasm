@@ -25,7 +25,7 @@ backend revision `4c8dfb1d0d63c47284e5da0ee1068415d47f9f78` (Apache-2.0).
 The browser crypto bundle uses the already listed `@scure/starknet` package;
 esbuild (MIT) is used only at build time.
 
-The active V2 low-memory patch is copied byte-for-byte from the Apache-2.0 [backend low-memory profile](https://github.com/starknet-innovation/snip-36-prover-backend/tree/0e378d3a2c27e2efe5856f9e77b05604ec466de9/vendor/low-memory-prover). It includes changes from the Apache-2.0 [provably.fast port](https://github.com/starknet-innovation/proving/tree/c3da414a3250e2af196ff978311adf1cf3faee35). Its SHA-256 is recorded in `pins.json`; the original proving sources and licenses remain in the prepared checkout.
+The active V2 low-memory patch is copied byte-for-byte from the Apache-2.0 [backend low-memory profile](https://github.com/starknet-innovation/snip-36-prover-backend/tree/0e378d3a2c27e2efe5856f9e77b05604ec466de9/vendor/low-memory-prover). It includes changes from the Apache-2.0 [provably.fast port](https://github.com/starknet-innovation/proving/tree/c3da414a3250e2af196ff978311adf1cf3faee35). Its SHA-256 is recorded in `pins.json`; the original proving sources and licenses remain in the prepared checkout. `patches/prover/wasm-pool.patch` is a separate change by this repository to two files of that patched source, for WASM only; the copied patch itself is not modified.
 
 The prover's portable dependency archive includes the MIT-licensed `zip` 9.9.0 crate with its license.
 Its only change is in `Cargo.toml`: the `flate2` feature `zlib-rs` is replaced by `rust_backend`.

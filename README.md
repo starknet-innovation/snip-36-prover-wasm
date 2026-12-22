@@ -2,7 +2,7 @@
 
 **Breaking change in [browser v2.0.0](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v2.0.0).** Sepolia requires the SHARP 8.0.2 RC1 circuit as of 22 December 2026. Networks that still require the previous circuit need [v1.1.2](https://github.com/starknet-innovation/snip-36-prover-wasm/releases/tag/v1.1.2). The proof header changed even though `PROOF2`, the virtual OS program hash and the JavaScript API stayed the same. See [the compatibility notes](docs/prover-sharp-8.0.2.md).
 
-Run `npm ci --ignore-scripts && npm run assets` from this checkout to download and verify both v2.0.0 modules, or [build them from source](docs/build.md). The browser prover uses [backend v2.0.0](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v2.0.0) with `deps-v17` and proving revision `9ec459a77`. The executor stays on sequencer `148de44521` with Cairo 2.22.0 and Sierra 1.10.0 support. [Release validation](evidence/release-v2.0.0.json) and [build provenance](evidence/release-v2.0.0-build-provenance.json) cover the three byte-identical builds, stock proof equality and independent native verification.
+**Browser v2.0.1 is in development.** The WASM column pool now allocates only the capacity it needs. [Build both modules from source](docs/build.md) to use the fix. The download manifest still selects v2.0.0 and cannot verify this source revision. The browser prover uses [backend v2.0.0](https://github.com/starknet-innovation/snip-36-prover-backend/releases/tag/v2.0.0) with `deps-v17` and proving revision `9ec459a77`. The executor stays on sequencer `148de44521` with Cairo 2.22.0 and Sierra 1.10.0 support. [Release validation](evidence/release-v2.0.0.json) and [build provenance](evidence/release-v2.0.0-build-provenance.json) cover the three byte-identical builds, stock proof equality and independent native verification.
 
 The Sepolia bank is deployed and funded for V2; its class and proof profile are checked on-chain before new play. Earlier V1 rounds remain on their original bank through the separate recovery view.
 
@@ -42,7 +42,9 @@ A real browser-generated proof was accepted in [transaction `0x60e1…bd30d`](ht
 
 ## Run
 
-Requirements: Node.js 24+, recent Chromium with WebAssembly memory64 support, and 16 GB RAM for the recorded fixtures (32 GB recommended for source builds). A proof takes about 4.9 GB of Wasm memory and 5.7 GB across Chromium's processes; 8 GB computers are untested with this circuit. Larger workloads may need more memory.
+Use Node.js 24+ and recent Chromium with WebAssembly memory64 support. The [v2.0.1 fixture measurements](evidence/prover-v2.0.1-validation.json) come from one Mac with 36 GB of RAM. Each proof used about 3.34 GB of WASM linear memory. Larger workloads may need more memory. Computers with 8 GB or 16 GB have not been tested.
+
+[Build both modules](docs/build.md) before running these commands.
 
 ```sh
 npm ci --ignore-scripts
