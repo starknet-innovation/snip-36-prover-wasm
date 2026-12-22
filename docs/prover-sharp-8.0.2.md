@@ -2,11 +2,12 @@
 
 StarkWare moved the V2 recursive circuit to a new preprocessed root. A gateway on the new circuit
 refuses proofs of the old one with `INVALID_PROOF` and `Unknown preprocessed root`. Sepolia has done so
-since 22 December 2026. Release v1.1.2 and earlier make old-circuit proofs, v1.2.0 makes new-circuit
-proofs, and neither is accepted in place of the other. An application that serves both kinds of
+since 22 December 2026. Browser releases through v1.1.2 produce old-circuit proofs. Browser v2.0.0
+produces new-circuit proofs. This breaks proof compatibility even though the JavaScript API stays
+the same. An application that serves both kinds of
 network needs both modules.
 
-| | Up to v1.1.2 | v1.2.0 |
+| | Up to v1.1.2 | v2.0.0 |
 | --- | --- | --- |
 | Proving revision | `e0035ffc8` | `9ec459a77` |
 | Proof header (version, circuit root) | `02040009 8446bd35...` | `02040060 52890aec...` |
