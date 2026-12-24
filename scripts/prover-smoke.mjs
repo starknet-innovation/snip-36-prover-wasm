@@ -25,6 +25,7 @@ try {
   check("Memory64 prover", result);
   const threaded = await page.evaluate(async () => {
     const manifest = await (await fetch("./demo-data/prover-assets.json")).json();
+    if (!manifest.builds.threads) return null;
     const { loadThreadedProver } = await import("./threaded-prover.mjs");
     const api = await loadThreadedProver("./threaded-prover.wasm", (message) => {
       throw Error(message);
@@ -36,7 +37,9 @@ try {
       api.close();
     }
   });
-  check("Threaded prover", threaded);
+  // Optional in a local build. CI must have it.
+  if (threaded) check("Threaded prover", threaded);
+  else if (process.argv.includes("--require-threads")) throw Error("The threaded prover is missing");
 } finally {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));

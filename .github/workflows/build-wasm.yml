@@ -84,7 +84,7 @@ jobs:
       - run: npm run demo:build
       - run: npx playwright install --with-deps chromium
       - name: Instantiate and initialize the provers in Chromium
-        run: node scripts/prover-smoke.mjs
+        run: node scripts/prover-smoke.mjs --require-threads
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ${{ inputs.artifact-name }}
