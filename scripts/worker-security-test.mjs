@@ -10,6 +10,7 @@ try {
   for (const module of [
     "public-execution-worker.mjs",
     "public-prover-worker.mjs",
+    "prover-thread-worker.mjs",
   ]) {
     const messages = await page.evaluate(async (module) => {
       const url = new URL(module, location.href).href;

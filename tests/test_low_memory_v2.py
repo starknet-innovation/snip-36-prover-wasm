@@ -38,6 +38,14 @@ class LowMemoryV2(unittest.TestCase):
         added = [line for line in lines if line.startswith('+') and not line.startswith('+++')]
         self.assertEqual(sum('cfg!(target_family = "wasm")' in line for line in added), 2)
 
+    def test_threads_patch_is_pinned_and_outside_the_default_identity(self):
+        names = prepare.THREADS_FILES
+        pins = json.loads((ROOT / 'pins.json').read_text())
+        for name in names:
+            self.assertTrue((ROOT / 'patches/prover' / name).is_file(), name)
+        self.assertEqual(hashlib.sha256((ROOT / 'patches/prover/threads.patch').read_bytes()).hexdigest(),
+                         pins['threads_patch_sha256'])
+
     def test_layered_preparation_is_repeatable_and_rejects_stock_receipts(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -61,7 +69,11 @@ class LowMemoryV2(unittest.TestCase):
             with tarfile.open(patches / 'vendor.tar.gz', 'w:gz'):
                 pass
             expected = hashlib.sha256(optimization.read_bytes()).hexdigest()
-            pins = {'low_memory_patch_sha256': expected,
+            threads = patches / 'threads.patch'
+            threads.write_text(replacement('exact', 'threaded'))
+            (patches / 'threads.lock').write_text('threads lock\n')
+            pins = {'threads_patch_sha256': hashlib.sha256(threads.read_bytes()).hexdigest(),
+                    'low_memory_patch_sha256': expected,
                     'wasm_pool_patch_sha256': hashlib.sha256(pool.read_bytes()).hexdigest()}
             def run(low_memory):
                 prepare.prepare_browser(source, patches, 'proving.patch', 'lock',
@@ -78,6 +90,24 @@ class LowMemoryV2(unittest.TestCase):
                 with patch.object(prepare, 'PINS', {**pins, 'wasm_pool_patch_sha256': '0' * 64}):
                     with self.assertRaisesRegex(ValueError, 'WASM pool patch'):
                         run(True)
+                # The threads patch does not touch a default tree, and cannot be added to one.
+                original = threads.read_bytes()
+                threads.write_bytes(original + b'\n')
+                run(True)
+                threads.write_bytes(original)
+                def run_threads(tree):
+                    prepare.prepare_browser(tree, patches, 'proving.patch', 'threads.lock',
+                                            'vendor.tar.gz', low_memory=True, threads=True)
+                with self.assertRaisesRegex(RuntimeError, 'patch set changed'):
+                    run_threads(source)
+                threaded = root / 'proving-threads'
+                subprocess.run(['git', 'clone', '-q', str(source), str(threaded)], check=True)
+                run_threads(threaded)
+                self.assertEqual((threaded / 'lib.rs').read_text(), 'threaded\n')
+                self.assertEqual((threaded / 'Cargo.lock').read_text(), 'threads lock\n')
+                with patch.object(prepare, 'PINS', {**pins, 'threads_patch_sha256': '0' * 64}):
+                    with self.assertRaisesRegex(ValueError, 'Threads patch'):
+                        run_threads(threaded)
                 (source / 'lib.rs').write_text('edited\n')
                 with self.assertRaisesRegex(RuntimeError, 'sources changed'):
                     run(True)

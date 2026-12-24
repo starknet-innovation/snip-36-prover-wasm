@@ -67,6 +67,34 @@ class SourceAssetTests(unittest.TestCase):
                 self.verify()
             target.write_bytes(original)
 
+    def test_threads_pin_and_patch_leave_the_default_build_current(self):
+        pins = self.root / 'pins.json'
+        pins.write_text('{\n  "profile": "V2"\n}\n')
+        before = source_assets.identity()
+        pins.write_text('{\n  "profile": "V2",\n  "threads_patch_sha256": "aa"\n}\n')
+        (self.root / 'patches/prover/threads.patch').write_text('threads\n')
+        self.assertEqual(source_assets.identity(), before)
+        self.assertEqual(source_assets.threads_identity()['threads_patch_sha256'], 'aa')
+
+    def test_threaded_module_is_optional_but_checked_once_recorded(self):
+        (self.root / 'pins.json').write_text('{\n  "threads_patch_sha256": "aa"\n}\n')
+        module = self.root / source_assets.THREADED
+        module.write_bytes(b'\0asm\1\0\0\0')
+        receipt = json.loads(self.receipt.read_text())
+        receipt['source_identity'] = source_assets.identity()
+        receipt['assets'][source_assets.THREADED] = source_assets.file_record(source_assets.THREADED)
+        receipt['threads_identity'] = source_assets.threads_identity()
+        self.receipt.write_text(json.dumps(receipt))
+        self.verify()
+        patch_file = self.root / 'patches/prover/threads.patch'
+        patch_file.write_text('changed\n')
+        with self.assertRaisesRegex(ValueError, 'Threaded prover is stale'):
+            self.verify()
+        patch_file.unlink()
+        module.write_bytes(b'\0asm\1\0\0\0changed')
+        with self.assertRaisesRegex(ValueError, 'Threaded prover is stale'):
+            self.verify()
+
     def test_missing_prover_receipt_is_rejected(self):
         data = json.loads(self.receipt.read_text())
         del data['assets']['web/sequencer-prover.wasm']

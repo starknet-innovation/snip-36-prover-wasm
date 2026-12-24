@@ -36,10 +36,11 @@ if 'install' in args:
 manifest = args[args.index('--manifest-path') + 1]
 profile = Path(manifest).parts[1]
 root = Path(os.environ['CARGO_TARGET_DIR'])
-file = root / 'wasm64-unknown-unknown/release/snip36_browser_prover.wasm'
+file = root / args[args.index('--target') + 1] / 'release/snip36_browser_prover.wasm'
 file.parent.mkdir(parents=True, exist_ok=True)
 file.write_bytes((profile + '-module').encode())
 Path('cargo-call.json').write_text(json.dumps({'manifest': manifest, 'target': str(root), 'args': args,
+    'cflags': os.environ.get('CFLAGS_wasm32_unknown_unknown'),
     'rustflags': os.environ.get('CARGO_ENCODED_RUSTFLAGS', '').split('\\x1f')}))
 ''')
         for name in ['cargo', 'rustup']: (bins / name).chmod(0o755)
@@ -62,6 +63,24 @@ Path('cargo-call.json').write_text(json.dumps({'manifest': manifest, 'target': s
         self.assertIn('target-feature=+simd128', call['rustflags'])
         self.assertIn(f'--remap-path-prefix={self.root}=/src', call['rustflags'])
         self.assertTrue(any(flag.startswith('--remap-path-prefix=') and flag.endswith('=/cargo') for flag in call['rustflags']))
+
+    def test_threaded_build_is_isolated_and_installs_only_its_own_module(self):
+        threaded = self.root / 'web/threaded-prover.wasm'
+        result = self.run_build('prover-threads')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(threaded.exists())
+        call = json.loads((self.root / 'cargo-call.json').read_text())
+        self.assertEqual(call['manifest'], 'build/proving-threads/Cargo.toml')
+        self.assertIn('target-feature=+simd128,+atomics,+bulk-memory', call['rustflags'])
+        self.assertEqual(call['cflags'], '-matomics -mbulk-memory')
+        for argument in ['--locked', 'link-arg=--shared-memory', 'link-arg=--import-memory',
+                         'link-arg=--max-memory=4294901760', 'link-arg=--export=__wasm_init_tls']:
+            self.assertIn(argument, call['args'])
+        self.assertIn(f'--remap-path-prefix={self.root}=/src', call['rustflags'])
+        result = self.run_build('prover-threads', '--install')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(threaded.read_bytes(), b'proving-threads-module')
+        self.assertEqual(self.installed.read_bytes(), b'released-default')
 
     def test_legacy_clang_fails_before_build_or_install(self):
         (self.root / 'bin/test-clang').write_text('#!/bin/sh\necho 18.1.3\n')

@@ -43,9 +43,15 @@ else execFileSync("python3", ["scripts/check-release-profile.py"], { stdio: "inh
 const releaseManifest = JSON.parse(await readFile("assets.json"));
 const proverAsset = moduleManifest?.assets["web/sequencer-prover.wasm"] ??
   releaseManifest.assets.find((asset) => asset.name === "prover.wasm");
+const threadedAsset = moduleManifest ? moduleManifest.assets["web/threaded-prover.wasm"] :
+  releaseManifest.assets.find((asset) => asset.name === "threaded-prover.wasm");
 await writeFile("web/demo-data/prover-assets.json", JSON.stringify({
   backend_release: BACKEND_RELEASE, proving_revision: PROVING_REVISION,
-  builds: { standard: { sha256: proverAsset.sha256, bytes: proverAsset.bytes } },
+  builds: {
+    standard: { sha256: proverAsset.sha256, bytes: proverAsset.bytes },
+    // Offered only when this checkout has the threaded module.
+    ...(threadedAsset && { threads: { sha256: threadedAsset.sha256, bytes: threadedAsset.bytes } }),
+  },
 }));
 await cp("evidence/first-daily-ci-run.json", "web/demo-data/evidence.json");
 await cp(

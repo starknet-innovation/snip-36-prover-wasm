@@ -12,6 +12,17 @@ export const PROVER_BUILDS = Object.freeze({
     prove_ms: 99036,
     need: "about 5 GiB",
   }),
+  // Needs a cross-origin isolated page. The picker also requires the module in the manifest.
+  threads: Object.freeze({
+    label: "Threaded V2",
+    available: globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function",
+    note: "Same circuit and proof bytes · up to 4 threads · balance replay measurement",
+    url: "./threaded-prover.wasm",
+    peak_bytes: 2125571296,
+    linear_bytes: 2383282176,
+    prove_ms: 63200,
+    need: "about 4 GiB",
+  }),
   memory: Object.freeze({
     label: "Memory-optimised V1",
     available: false,
@@ -52,18 +63,20 @@ const s = (ms) => (ms / 1000).toFixed(1) + " s";
 // Renders radio cards into `root` and returns a getter for the selected build key.
 export function buildPicker(root, onChange = () => {}) {
   const recommended = recommendedBuild();
-  let selected = recommended;
+  const offered = new Set(["standard"]);
+  let selected = recommended, disabled = false;
   root.replaceChildren();
   root.setAttribute("role", "radiogroup");
   for (const [key, b] of Object.entries(PROVER_BUILDS)) {
+    if (key === "threads" && !b.available) continue;
     const label = document.createElement("label");
     label.className = "build-option";
     const input = document.createElement("input");
     Object.assign(input, { type: "radio", name: "prover-build", value: key });
     input.checked = key === selected;
-    input.disabled = !b.available;
+    input.disabled = !offered.has(key);
     input.onchange = () => {
-      if (!b.available) return;
+      if (!offered.has(key)) return;
       selected = key;
       onChange(key, b);
     };
@@ -77,12 +90,19 @@ export function buildPicker(root, onChange = () => {}) {
       b.note + (key === recommended ? " · Supported V2 build" : "");
     label.append(input, body);
     root.append(label);
+    if (key === "threads")
+      runtimeBuildIdentity(key).then(() => {
+        offered.add(key);
+        input.disabled = disabled;
+      }, () => label.remove());
   }
   onChange(selected, PROVER_BUILDS[selected]);
   return {
     get: () => selected,
-    disable: (d) =>
-      root.querySelectorAll("input").forEach((i) => (i.disabled = d || !PROVER_BUILDS[i.value].available)),
+    disable: (d) => {
+      disabled = d;
+      root.querySelectorAll("input").forEach((i) => (i.disabled = d || !offered.has(i.value)));
+    },
   };
 }
 

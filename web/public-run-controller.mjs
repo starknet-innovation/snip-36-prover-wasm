@@ -30,11 +30,11 @@ export class PublicRunController {
     const run = { id: this.idFactory(), worker: null };
     this.active = run;
     const current = () => this.active === run;
-    const fail = (e) => {
+    const fail = (e, code) => {
       if (!current()) return;
       run.worker?.terminate();
       this.active = null;
-      this.onStatus({ kind: "error", error: String(e), id: run.id });
+      this.onStatus({ kind: "error", error: String(e), id: run.id, ...(code && { code }) });
     };
     const attach = (url, payload) => {
       if (!current()) return;
@@ -47,7 +47,7 @@ export class PublicRunController {
         if (!current() || run.worker !== worker || data.id !== run.id) return;
         try {
           if (data.kind === "error") {
-            fail(data.error);
+            fail(data.error, data.code);
             return;
           }
           if (data.kind === "execution") {

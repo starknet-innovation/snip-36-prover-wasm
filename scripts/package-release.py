@@ -31,11 +31,12 @@ REPOSITORY = 'starknet-innovation/snip-36-prover-wasm'
 TAG = re.compile(r'^v\d+\.\d+\.\d+$')
 EXECUTOR = 'web/auth/browser_virtual_os_bg.wasm'
 PROVER = 'web/sequencer-prover.wasm'
+THREADED = 'web/threaded-prover.wasm'
 BINDINGS = ('browser_virtual_os.js', 'browser_virtual_os.d.ts', 'browser_virtual_os_bg.wasm.d.ts')
 WORKLOADS = ('balance', 'coinflip-heads', 'coinflip-tails')
 JOBS = {'build': 'wasm / wasm', 'path_rebuild': 'wasm-rebuild / wasm',
         'proof': 'proof-compatibility', 'reproducible': 'reproducible'}
-ASSET_FILES = ('executor.wasm', 'prover.wasm', 'executor-bindings.tar.gz', 'assets.json',
+ASSET_FILES = ('executor.wasm', 'prover.wasm', 'threaded-prover.wasm', 'executor-bindings.tar.gz', 'assets.json',
                'build-provenance.json', 'validation.json', 'proof-validation.tar.gz',
                'pins.json', 'THIRD_PARTY_NOTICES.md', 'SHA256SUMS')
 
@@ -126,7 +127,7 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
         data = (modules_dir / path).read_bytes()
         return {'path': path, 'bytes': len(data), 'sha256': sha256(data)}
 
-    modules = {path: record(path) for path in (EXECUTOR, PROVER)}
+    modules = {path: record(path) for path in (EXECUTOR, PROVER, THREADED)}
     for path, value in modules.items():
         if receipt['assets'].get(path) != value:
             raise ValueError(f'CI receipt does not describe {path}')
@@ -138,27 +139,33 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
     if stock['pins']['transaction_service_proving'] != pins['transaction_service_proving']:
         raise ValueError(f'{current} records stock proofs of another proving revision')
     reference = {w['name']: w for w in stock['workloads']}
-    workloads = []
-    for name in WORKLOADS:
-        base = proofs / 'v142-proofs'
+    if receipt['threads_identity'] != source_assets.threads_identity():
+        raise ValueError('CI receipt does not match the threads patch of this checkout')
+
+    def validate(name, prover, directory):
+        base = proofs / directory
         report = json.loads((base / f'{name}.proof.json').read_text())['report']
         native = json.loads((base / f'{name}.verified/result.json').read_text())
         negative = {k: json.loads((base / f'{name}.negative-{k}.json').read_text()) for k in ('proof', 'statement')}
-        if report['wasm_sha256'] != modules[PROVER]['sha256']:
-            raise ValueError(f'{name} was not proved with the packaged prover')
+        if report['wasm_sha256'] != modules[prover]['sha256']:
+            raise ValueError(f'{name} was not proved with the packaged {prover}')
         if not (native['verified'] and native['output_matches_fixture']):
             raise ValueError(f'{name} did not pass native verification')
         if not all(n['rejected'] for n in negative.values()):
             raise ValueError(f'{name} tamper controls were not all rejected')
         if (report['proof_sha256'], report['pie_sha256']) != (reference[name]['proof_sha256'], reference[name]['pie_sha256']):
             raise ValueError(f'{name} proof or PIE differs from the recorded stock V2 result in {current}')
-        workloads.append({'name': name, 'pie_sha256': report['pie_sha256'], 'proof_sha256': report['proof_sha256'],
-                          'proof_bytes': report['proof_bytes'], 'prove_ms': round(report['prove_ms']),
-                          'native_verified': True, 'output_matches_fixture': True, 'byte_identical_to_stock_v2': True,
-                          'negative_controls': {k: {'rejected': True, 'exit_code': n['exit_code']} for k, n in negative.items()}})
+        return {'name': name, 'pie_sha256': report['pie_sha256'], 'proof_sha256': report['proof_sha256'],
+                'proof_bytes': report['proof_bytes'], 'prove_ms': round(report['prove_ms']),
+                'native_verified': True, 'output_matches_fixture': True, 'byte_identical_to_stock_v2': True,
+                'negative_controls': {k: {'rejected': True, 'exit_code': n['exit_code']} for k, n in negative.items()}}
+
+    workloads = [validate(name, PROVER, 'v142-proofs') for name in WORKLOADS]
+    threaded_workloads = [validate(name, THREADED, 'v142-threads-proofs') for name in WORKLOADS]
 
     shutil.copy(modules_dir / EXECUTOR, assets_dir / 'executor.wasm')
     shutil.copy(modules_dir / PROVER, assets_dir / 'prover.wasm')
+    shutil.copy(modules_dir / THREADED, assets_dir / 'threaded-prover.wasm')
     deterministic_tar(assets_dir / 'executor-bindings.tar.gz', modules_dir / 'web/auth', BINDINGS)
     deterministic_tar(assets_dir / 'proof-validation.tar.gz', proofs,
                       sorted(str(p.relative_to(proofs)) for p in proofs.rglob('*') if p.is_file()))
@@ -170,7 +177,8 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
         compiler += (f', official LLVM-{env["LLVM_VERSION"]}-Linux-X64.tar.zst release asset, '
                      f'SHA-256 {env["LLVM_SHA256"]}')
     manifest = {'release': release, 'repository': REPOSITORY,
-                'assets': [{'name': 'executor.wasm', **modules[EXECUTOR]}, {'name': 'prover.wasm', **modules[PROVER]}],
+                'assets': [{'name': 'executor.wasm', **modules[EXECUTOR]}, {'name': 'prover.wasm', **modules[PROVER]},
+                           {'name': 'threaded-prover.wasm', **modules[THREADED]}],
                 'release_status': 'published', 'backend_release': pins['backend_release']}
     manifest['assets'] = [{k: a[k] for k in ('name', 'path', 'bytes', 'sha256')} for a in manifest['assets']]
     native_verifier = {'source_revision': pins['transaction_service_proving'], 'upstream_implementation_unchanged': True,
@@ -189,7 +197,8 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
         'compiler': compiler,
         'rust': {'prover': toolchain['rust_prover'], 'executor_and_wasm_bindgen': toolchain['rust_executor']},
         'workflow': '.github/workflows/build-wasm.yml',
-        'commands': ['./scripts/build.sh executor', './scripts/build.sh prover', 'python3 scripts/source-assets.py verify'],
+        'commands': ['./scripts/build.sh executor', './scripts/build.sh prover',
+                     './scripts/build.sh prover-threads --install', 'python3 scripts/source-assets.py verify'],
         'environment': {k: env[k] for k in ('CARGO_BUILD_JOBS', 'WASM_CC', 'WASM_AR', 'PYTHON310') if k in env},
         'reproducibility': "Three builds of this commit produced byte-identical modules, bindings and receipts: the CI "
                            "build, the CI reproducible job's second build from a different checkout path "
@@ -199,18 +208,21 @@ def package(*, release, commit, out, pages_run, jobs, completed_at, toolchain, e
     validation = {
         'release': release, 'date': date, 'source_base_commit': commit, 'source_ref': f'refs/tags/{release}',
         'build_provenance': f'evidence/release-{release}-build-provenance.json', 'pins': pins,
-        'source_identity': receipt['source_identity'], 'modules': modules, 'native_verifier': native_verifier,
+        'source_identity': receipt['source_identity'],
+        'threads_identity': receipt['threads_identity'], 'modules': modules, 'native_verifier': native_verifier,
         'checks': {'ci_run': run, 'all_ci_jobs_passed': True, 'javascript_and_python_tests_passed': True,
                    'source_modules_and_bindings_verified': True, 'demo_build_passed': True,
                    'chromium_module_initialization_passed': True, 'recorded_round_replay_passed': True,
                    'wallet_ui_scenarios_passed': True, 'worker_boundaries_and_module_substitution_passed': True,
                    'all_three_executor_replays_passed': True, 'all_three_proofs_equal_stock_and_verify_natively': True,
-                   'all_six_tamper_controls_rejected_normally': True, 'independent_pages_build_byte_identical': True,
+                   'all_three_threaded_proofs_equal_stock_and_verify_natively': True,
+                   'all_tamper_controls_rejected_normally': True, 'independent_pages_build_byte_identical': True,
                    'second_checkout_path_build_byte_identical': True},
-        'workloads': workloads, 'network_transactions_submitted': 0, 'new_bank_deployed': False,
+        'workloads': workloads, 'threaded_workloads': threaded_workloads,
+        'network_transactions_submitted': 0, 'new_bank_deployed': False,
         'scope': f'CI source build of the exact {release} commit, rebuilt byte-identically from a second checkout path '
                  'in CI and by the Pages workflow. Offline Chromium replay and proof generation for all three fixtures '
-                 'in CI, byte equality with the recorded stock V2 proofs, independent native verification and six '
+                 'in CI, byte equality with the recorded stock V2 proofs, independent native verification and '
                  'tamper controls. No fresh on-chain or mainnet validation is claimed.'}
     (assets_dir / 'assets.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (assets_dir / 'build-provenance.json').write_text(json.dumps(provenance, indent=1) + '\n')

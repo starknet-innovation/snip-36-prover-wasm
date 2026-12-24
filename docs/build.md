@@ -44,6 +44,26 @@ The default Sepolia CoinFlip configuration points to the deployed V2 bank. It re
 
 V2 blinding is unchanged: upstream derives the recursive circuit blinding seed from the Cairo proof trace root. The retained Web Crypto host ABI was not invoked in the recorded V2 run (see its zero random-call counter); no alternative seed or blinding rule was introduced.
 
+## Threaded prover (optional)
+
+`prover-threads` builds a second prover module for the same circuit. It uses several threads, SIMD and 32-bit memory, so it runs in browsers without memory64.
+
+```sh
+WASM_CC=/path/to/clang WASM_AR=/path/to/llvm-ar ./scripts/build.sh prover-threads --install
+npm run demo:build
+```
+
+- **Source.** `build/proving-threads` holds the default prover's patches plus `patches/prover/threads.patch`, checked against `threads_patch_sha256` in `pins.json`, with its own lock `threads.Cargo.lock`. Constraints, blinding, preprocessed roots, proof header and security parameters are unchanged.
+- **Proofs.** For the same PIE the module must produce the same proof bytes as the default prover. CI proves all three fixtures with it and requires the stock bytes, native verification and rejection of tampered proofs and statements.
+- **Requirements.** The page must be cross-origin isolated: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, or `credentialless` where the browser supports it. Its Worker scripts need the same embedder policy. `npm run serve` sends these headers. GitHub Pages cannot, so the build is not offered there. `same-origin` also cuts the link to pop-up windows, so a page that opens a wallet or a sign-in window should prove on a separate page.
+- **Memory.** The module can address just under 4 GiB, and browsers can end a page well before that. The build picker shows the balance fixture's measurement. When memory runs out the error has the code `out_of_memory` if the module or the browser reports it. The operating system can also end the whole page, which no error can report.
+- **Threads.** The default is the number of cores, at least two and at most four. The prover Worker accepts `threads` from 1 to 16. The report records `prover_threads` and `runtime`.
+- **Identity.** The threads patch, lock and pin are left out of the default source identity, so they do not make the default modules or their release stale. The source receipt records them as `threads_identity` once the module is installed.
+
+`web/threaded-prover.mjs` hashes the module, starts one Worker per thread and stays responsive, so a failure in any thread rejects the proof and ends the others. Terminating the prover Worker ends them too.
+
+Not tested: Safari and Firefox, workloads other than the three fixtures in CI, and on-chain settlement of a proof from this module.
+
 ## Publishing a browser release
 
 Release modules are CI's unmodified artifact of the release commit, never a local build.
@@ -56,9 +76,9 @@ Release modules are CI's unmodified artifact of the release commit, never a loca
    python3 scripts/package-release.py vX.Y.Z --commit SHA --ci-run CI_RUN_ID --pages-run PAGES_RUN_ID --date YYYY-MM-DD
    ```
 
-   The script requires both runs to be the push of that commit to `main` and every required CI job to have passed. It downloads the module and proof-validation artifacts and requires the CI build, the second-checkout build and the Pages build to be byte-identical. It also requires the three proofs to equal the stock V2 proofs in the record that `stock_evidence` in `pins.json` names. It then writes the ten release assets to `build/release-vX.Y.Z/assets` and checks them with `scripts/check-release-profile.py`. It publishes nothing.
+   The script requires both runs to be the push of that commit to `main` and every required CI job to have passed. It downloads the module and proof-validation artifacts and requires the CI build, the second-checkout build and the Pages build to be byte-identical. It also requires the three proofs to equal the stock V2 proofs in the record that `stock_evidence` in `pins.json` names. The threaded module must pass the same checks. It then writes the eleven release assets to `build/release-vX.Y.Z/assets` and checks them with `scripts/check-release-profile.py`. It publishes nothing.
 4. Write the release notes and create a draft with the `gh release create` command the script prints. Review the draft, then publish it.
-5. In a follow-up pull request, copy `assets.json`, `validation.json` (as `evidence/release-vX.Y.Z.json`) and `build-provenance.json` (as `evidence/release-vX.Y.Z-build-provenance.json`) into the repository, and update the release in `scripts/assets.mjs`, `tests/assets.test.mjs`, the README and this document.
+5. In a follow-up pull request, copy `assets.json`, `validation.json` (as `evidence/release-vX.Y.Z.json`) and `build-provenance.json` (as `evidence/release-vX.Y.Z-build-provenance.json`) into the repository, and update the release and its asset list (which includes `threaded-prover.wasm`) in `scripts/assets.mjs`, `tests/assets.test.mjs`, the README and this document.
 
 ## Integration with the current UI and V1 research
 

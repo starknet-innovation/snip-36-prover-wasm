@@ -22,6 +22,8 @@ def verify(root=ROOT):
     records = {a["path"]: {k: a[k] for k in ["path", "bytes", "sha256"]} for a in manifest["assets"]}
     if len(records) != len(manifest["assets"]) or records != evidence.get("modules"):
         raise ValueError("Release module identities differ from validation evidence")
+    if source_assets.THREADED in records and evidence.get("threads_identity") != source_assets.threads_identity():
+        raise ValueError("Threaded module source profile differs from the release")
     # Releases with build provenance also pin the executor binding generated with
     # their Wasm. The binding is committed, so it must be those exact bytes.
     if "build_provenance" in evidence:
