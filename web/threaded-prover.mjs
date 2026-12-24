@@ -130,39 +130,42 @@ export async function loadThreadedProver(url, onPanic, onStage, expectedIdentity
   const memory = sharedMemory(), random = new Int32Array(new SharedArrayBuffer(8));
 
   const workers = [];
-  let failure, waiting;
+  let failure, waiting, rejectStart;
+  // A thread that already started can still fail while the others start.
+  const failed = new Promise((_, reject) => { rejectStart = reject; });
+  failed.catch(() => {});
   const close = () => workers.forEach((worker) => worker.terminate());
   const fail = (error) => {
     if (failure) return;
     failure = error;
     close();
+    rejectStart(error);
     waiting?.reject(error);
   };
   // Starts a thread and resolves with its first answer.
-  const spawn = (payload) => new Promise((resolve, reject) => {
-    if (failure) return reject(failure);
-    const failed = (error) => { fail(error); reject(failure); };
+  const spawn = (payload) => Promise.race([failed, new Promise((resolve) => {
+    if (failure) return;
     let worker;
     try {
       workers.push(worker = workerFactory());
     } catch (error) {
-      return failed(proverError(String(error?.message ?? error)));
+      return fail(proverError(String(error?.message ?? error)));
     }
-    worker.onerror = (event) => failed(proverError(event.message || "Prover thread failed to start"));
-    worker.onmessageerror = () => failed(Error("Prover thread message could not be read"));
+    worker.onerror = (event) => fail(proverError(event.message || "Prover thread failed to start"));
+    worker.onmessageerror = () => fail(Error("Prover thread message could not be read"));
     worker.onmessage = ({ data }) => {
       if (data.kind === "stage") onStage(data.stage);
       else if (data.kind === "panic") onPanic(data.message);
-      else if (data.kind === "error") failed(proverError(data.error, data.code));
+      else if (data.kind === "error") fail(proverError(data.error, data.code));
       else if (data.kind === "started") resolve({ worker, blocks: data.blocks });
       else if (data.kind === "result") waiting?.resolve(data.value);
     };
     try {
       worker.postMessage({ module, memory, random, ...payload });
     } catch (error) {
-      failed(proverError(String(error?.message ?? error)));
+      fail(proverError(String(error?.message ?? error)));
     }
-  });
+  })]);
   const { worker: leader, blocks } = await spawn({ role: "lead", threads: count });
   await Promise.all(blocks.map((block) => spawn({ role: "pool", block })));
   const call = (method, payload = {}, transfer = []) => new Promise((resolve, reject) => {

@@ -155,6 +155,15 @@ test("a Worker that cannot be created or reached rejects the load and ends the o
   }
 });
 
+test("a started thread that fails while another starts rejects the load", async (t) => {
+  const s = setup(t, (worker, data, index) => {
+    if (index < 2) start(worker, data); // The last thread never answers.
+    if (index === 1) worker.say({ kind: "error", error: "left the pool" });
+  });
+  await assert.rejects(() => s.load(), /left the pool/);
+  assert(s.workers.every((worker) => worker.terminated));
+});
+
 test("closing rejects the running call and later ones", async (t) => {
   const s = setup(t, start);
   const api = await s.load();
