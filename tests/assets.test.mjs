@@ -17,10 +17,11 @@ import { responseBytes, responseJson } from "../scripts/network.mjs";
 const wasm = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
 const manifest = {
   repository: "starknet-innovation/snip-36-prover-wasm",
-  release: "v2.0.1",
+  release: "v2.1.0",
   assets: [
     { name: "executor.wasm", path: "web/auth/browser_virtual_os_bg.wasm" },
     { name: "prover.wasm", path: "web/sequencer-prover.wasm" },
+    { name: "threaded-prover.wasm", path: "web/threaded-prover.wasm" },
   ].map((asset) => ({
     ...asset,
     bytes: wasm.length,
@@ -64,7 +65,7 @@ test("release metadata cannot select another repository, URL or destination", as
   }
   assert.equal(
     validateManifest(manifest)[0].url,
-    "https://github.com/starknet-innovation/snip-36-prover-wasm/releases/download/v2.0.1/executor.wasm",
+    "https://github.com/starknet-innovation/snip-36-prover-wasm/releases/download/v2.1.0/executor.wasm",
   );
 });
 
