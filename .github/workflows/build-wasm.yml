@@ -63,6 +63,9 @@ jobs:
         run: ./scripts/build.sh executor
       - name: Build pinned V2 prover
         run: ./scripts/build.sh prover
+      # Releases up to v2.0.1, which the scheduled rebuild checks out, have no threaded prover.
+      - name: Build pinned threaded prover
+        run: if [ -f patches/prover/threads.patch ]; then ./scripts/build.sh prover-threads --install; fi
       - name: Verify source-built modules
         run: python3 scripts/source-assets.py verify
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -80,14 +83,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run demo:build
       - run: npx playwright install --with-deps chromium
-      - name: Instantiate and initialize the memory64 prover in Chromium
-        run: node scripts/prover-smoke.mjs
+      - name: Instantiate and initialize the provers in Chromium
+        run: node scripts/prover-smoke.mjs --require-threads
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ${{ inputs.artifact-name }}
           path: |
             ${{ inputs.workdir }}/web/auth/browser_virtual_os*
             ${{ inputs.workdir }}/web/sequencer-prover.wasm
+            ${{ inputs.workdir }}/web/threaded-prover.wasm
             ${{ inputs.workdir }}/build/source-assets.json
           if-no-files-found: error
           retention-days: 7

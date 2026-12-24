@@ -32,7 +32,7 @@ jobs:
       - run: npm run assets
       - run: node scripts/build-demo.mjs
       - run: npx playwright install --with-deps chromium
-      - run: node scripts/prover-smoke.mjs
+      - run: node scripts/prover-smoke.mjs --require-threads
       - run: node scripts/demo-smoke.mjs
       - run: node scripts/live-smoke.mjs
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b

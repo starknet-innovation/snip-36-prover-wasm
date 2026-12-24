@@ -9,7 +9,7 @@ test("only the compatible V2 build is recommended regardless of device RAM", () 
   assert.equal(recommendedBuild({ deviceMemory: 8 }), "standard");
   assert.equal(recommendedBuild({}), "standard");
   assert.equal(recommendedBuild(undefined), "standard");
-  assert.deepEqual(Object.keys(PROVER_BUILDS), ["standard", "memory"]);
+  assert.deepEqual(Object.keys(PROVER_BUILDS), ["standard", "threads", "memory"]);
 });
 
 test("the supported card reports the recorded optimized V2 balance measurement", () => {
@@ -24,6 +24,19 @@ test("the supported card reports the recorded optimized V2 balance measurement",
 test("legacy memory module is blocked before any fetch", async () => {
   assert.equal(PROVER_BUILDS.memory.available, false);
   await assert.rejects(() => runtimeBuildIdentity("memory", () => assert.fail("must not fetch V1")), /not available/);
+});
+
+test("the threaded build is offered only on an isolated page", async () => {
+  assert.equal(PROVER_BUILDS.threads.available, false);
+  await assert.rejects(() => runtimeBuildIdentity("threads", () => assert.fail("must not fetch")), /not available/);
+  globalThis.crossOriginIsolated = true;
+  try {
+    const isolated = await import("../web/prover-builds.mjs?isolated");
+    assert.equal(isolated.PROVER_BUILDS.threads.available, true);
+    assert.equal(isolated.recommendedBuild(), "standard");
+  } finally {
+    delete globalThis.crossOriginIsolated;
+  }
 });
 test("runtime module identity follows the source-built platform manifest", async () => {
   const { BACKEND_RELEASE, PROVING_REVISION } = await import("../web/prover-profile.mjs");

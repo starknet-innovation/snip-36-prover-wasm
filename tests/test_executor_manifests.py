@@ -139,7 +139,7 @@ class ExecutorManifestTests(unittest.TestCase):
                  if "cargo +" in line or "rustup toolchain install" in line]
         executor = [line for line in lines if "build/sequencer" in line or "wasm-bindgen-cli" in line
                     or "rust-src" not in line and "rustup" in line]
-        self.assertEqual((len(executor), len(lines)), (3, 6))
+        self.assertEqual((len(executor), len(lines)), (3, 7))
         for line in lines:
             expected, other = ("executor_rust", "rust") if line in executor else ("rust", "executor_rust")
             self.assertIn(" +" + pins[expected] + " " if "cargo" in line else " install " + pins[expected] + " ", line)

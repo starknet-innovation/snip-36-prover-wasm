@@ -1,6 +1,7 @@
 """Preparation receipts guard layered prover patches and reject stale edited trees."""
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -10,6 +11,17 @@ def fingerprint(files):
     for name, file in sorted(files.items()):
         state.update(name.encode() + b'\0' + file.read_bytes())
     return state.hexdigest()
+
+
+# The threaded module is an addition: its patch, lock and pin have their own identity, so
+# that adding or changing them does not make the default modules or their release stale.
+THREADS_FILES = ('threads.patch', 'threads.Cargo.lock')
+THREADS_PIN = 'threads_patch_sha256'
+
+
+def default_pins(data):
+    """The bytes of pins.json without the threads pin, which is its last entry."""
+    return re.sub(rb',\n  "' + THREADS_PIN.encode() + rb'": "[^"]*"(?=\n}\s*$)', b'', data)
 
 
 def source_digest(directory):
@@ -55,7 +67,8 @@ def require_pristine(trees):
 
 # V1 memory/tradeoff/kernel layers are retained as historical research artifacts.
 # They cannot be installed into the active V2 runtime.
-PROVER_PROFILES = {'prover': 'proving', 'prover-baseline': 'proving-baseline'}
+PROVER_PROFILES = {'prover': 'proving', 'prover-baseline': 'proving-baseline',
+                   'prover-threads': 'proving-threads'}
 
 if __name__ == '__main__':
     import argparse

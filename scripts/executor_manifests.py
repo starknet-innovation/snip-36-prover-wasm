@@ -75,10 +75,10 @@ def check_manifests(source, mirror=MIRROR):
     return expected
 
 
-def patch_fingerprint(tree):
+def patch_fingerprint(tree, exclude=()):
     digest = hashlib.sha256()
     for file in sorted(tree.rglob("*")):
-        if file.is_file():
+        if file.is_file() and file.relative_to(tree).as_posix() not in exclude:
             digest.update(file.relative_to(tree).as_posix().encode() + b"\0")
             digest.update(hashlib.sha256(file.read_bytes()).digest())
     return digest.hexdigest()

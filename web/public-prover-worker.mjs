@@ -1,12 +1,13 @@
 import { BACKEND_RELEASE, PROVING_REVISION, assertProofProfile } from "./prover-profile.mjs";
 import { loadMemory64 } from "./sequencer-memory64.mjs";
+import { loadThreadedProver, proverThreads } from "./threaded-prover.mjs";
 import { PROVER_BUILDS, runtimeBuildIdentity } from "./prover-builds.mjs";
 self.onmessage = async (event) => {
   // Dedicated Worker messages have an empty origin and no Window source.
   // Reject window-style and synthetic events before reading their payload.
   if (event.origin !== "" || event.source !== null || !event.isTrusted) return;
   if (!event.data || typeof event.data !== "object") return;
-  const { id, pie, expectedWasm, build = "standard" } = event.data;
+  const { id, pie, expectedWasm, build = "standard", threads } = event.data;
   const start = performance.now(),
     send = (data) => self.postMessage({ id, ...data });
   try {
@@ -14,22 +15,26 @@ self.onmessage = async (event) => {
       throw Error("Missing browser-generated PIE");
     if (!Object.hasOwn(PROVER_BUILDS, build) || !PROVER_BUILDS[build].available)
       throw Error("Prover build unavailable for the V2 circuit");
+    const threaded = build === "threads", threadCount = threaded ? proverThreads(threads) : 1;
     const loadStarted = performance.now();
-    const api = await loadMemory64(
+    const api = await (threaded ? loadThreadedProver : loadMemory64)(
       PROVER_BUILDS[build].url,
       (message) => send({ kind: "panic", message }),
       (stage) => send({ kind: "stage", ...stage }),
       // Always hash the module so every receipt records which bytes proved it.
       expectedWasm ?? await runtimeBuildIdentity(build),
+      ...(threaded ? [{ threads: threadCount }] : []),
     );
     const load_ms = performance.now() - loadStarted;
     let t = performance.now();
-    api.init();
+    await api.init();
     const init_ms = performance.now() - t;
     send({ kind: "phase", phase: "recursive proving" });
     t = performance.now();
-    const result = api.prove(new Uint8Array(pie)),
+    const result = await api.prove(new Uint8Array(pie)),
       prove_ms = performance.now() - t;
+    const memory = await api.memory();
+    api.close?.();
     assertProofProfile(result.proof);
     const sha = async (b) =>
       Array.from(
@@ -42,7 +47,7 @@ self.onmessage = async (event) => {
       proof: Array.from(result.proof),
       output_preimage: result.output_preimage,
       report: {
-        runtime: "browser Worker memory64",
+        runtime: threaded ? "browser Workers memory32 threads" : "browser Worker memory64",
         prover_build: build,
         ...api.identity,
         userAgent: navigator.userAgent,
@@ -53,7 +58,7 @@ self.onmessage = async (event) => {
         init_ms,
         prove_ms,
         total_ms: performance.now() - start,
-        ...api.memory(),
+        ...memory,
         backend_release: BACKEND_RELEASE,
         proving_revision: PROVING_REVISION,
         scope: "V2 recursive proving in browser; native verification separate",
@@ -64,7 +69,8 @@ self.onmessage = async (event) => {
       kind: "error",
       ok: false,
       error: String(error),
-      stack: error.stack,
+      ...(error?.code && { code: error.code }),
+      stack: error?.stack,
     });
   }
 };

@@ -18,6 +18,7 @@ package_release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package_release)
 
 IDENTITY = {'pins': 'p', 'patches': 'q'}
+THREADS = {'patch': 't'}
 LOG = '\n'.join([
     'wasm / wasm\tSet up job\t2026-11-29T08:38:16.7141406Z Image: ubuntu-24.04',
     'wasm / wasm\tSet up job\t2026-11-29T08:38:16.7147682Z Version: 20261122.23.1',
@@ -86,7 +87,7 @@ class PackageReleaseTests(unittest.TestCase):
 
     def fixture(self, proof_sha='e' * 64, stock_revision='abc'):
         root, out = self.tmp / 'repo', self.tmp / 'out'
-        executor, prover = b'\0asm executor', b'\0asm prover'
+        executor, prover, threaded = b'\0asm executor', b'\0asm prover', b'\0asm threaded'
         self.write(root / 'pins.json', json.dumps({
             'backend_release': 'v1.4.2', 'transaction_service_proving': 'abc', 'stock_evidence': 'evidence/stock.json'}))
         self.write(root / 'THIRD_PARTY_NOTICES.md', 'notices\n')
@@ -96,15 +97,19 @@ class PackageReleaseTests(unittest.TestCase):
         modules = out / 'ci/browser-wasm-v2'
         self.write(modules / package_release.EXECUTOR, executor)
         self.write(modules / package_release.PROVER, prover)
+        self.write(modules / package_release.THREADED, threaded)
         for name in package_release.BINDINGS:
             self.write(modules / 'web/auth' / name, name)
         records = {p: {'path': p, 'bytes': len(d), 'sha256': sha(d)}
-                   for p, d in [(package_release.EXECUTOR, executor), (package_release.PROVER, prover)]}
-        self.write(modules / 'build/source-assets.json', json.dumps({'source_identity': IDENTITY, 'assets': records}))
-        proofs = out / 'ci/optimized-v2-proof-validation/v142-proofs'
-        for name in package_release.WORKLOADS:
+                   for p, d in [(package_release.EXECUTOR, executor), (package_release.PROVER, prover),
+                                (package_release.THREADED, threaded)]}
+        self.write(modules / 'build/source-assets.json', json.dumps({
+            'source_identity': IDENTITY, 'threads_identity': THREADS, 'assets': records}))
+        for module, directory, name in [(m, d, n) for m, d in [(prover, 'v142-proofs'), (threaded, 'v142-threads-proofs')]
+                                        for n in package_release.WORKLOADS]:
+            proofs = out / 'ci/optimized-v2-proof-validation' / directory
             self.write(proofs / f'{name}.proof.json', json.dumps({'report': {
-                'wasm_sha256': sha(prover), 'proof_sha256': proof_sha, 'pie_sha256': 'f' * 64,
+                'wasm_sha256': sha(module), 'proof_sha256': proof_sha, 'pie_sha256': 'f' * 64,
                 'proof_bytes': 100, 'prove_ms': 1.6}}))
             self.write(proofs / f'{name}.verified/result.json', json.dumps({'verified': True, 'output_matches_fixture': True}))
             for kind in ['proof', 'statement']:
@@ -112,7 +117,7 @@ class PackageReleaseTests(unittest.TestCase):
         return root, out
 
     def run_package(self, root, out):
-        source_assets = types.SimpleNamespace(identity=lambda: IDENTITY)
+        source_assets = types.SimpleNamespace(identity=lambda: IDENTITY, threads_identity=lambda: THREADS)
         with patch.object(package_release, 'load_script', return_value=source_assets):
             return package_release.package(
                 release='v1.0.1', commit='c' * 40, out=out, pages_run=2,
@@ -129,12 +134,21 @@ class PackageReleaseTests(unittest.TestCase):
             digest, name = line.split('  ')
             self.assertEqual(sha((assets / name).read_bytes()), digest)
         manifest = json.loads((assets / 'assets.json').read_text())
-        self.assertEqual([a['name'] for a in manifest['assets']], ['executor.wasm', 'prover.wasm'])
+        self.assertEqual([a['name'] for a in manifest['assets']], ['executor.wasm', 'prover.wasm', 'threaded-prover.wasm'])
         provenance = json.loads((assets / 'build-provenance.json').read_text())
         self.assertIn('SHA-256 ' + 'd' * 64, provenance['compiler'])
         validation = json.loads((assets / 'validation.json').read_text())
         self.assertEqual(validation['build_provenance'], 'evidence/release-v1.0.1-build-provenance.json')
         self.assertEqual(validation['source_identity'], IDENTITY)
+
+    def test_rejects_threaded_proofs_of_another_module(self):
+        root, out = self.fixture()
+        proof = out / 'ci/optimized-v2-proof-validation/v142-threads-proofs/balance.proof.json'
+        report = json.loads(proof.read_text())
+        report['report']['wasm_sha256'] = '0' * 64
+        proof.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'not proved with the packaged web/threaded-prover.wasm'):
+            self.run_package(root, out)
 
     def test_rejects_proofs_that_differ_from_stock(self):
         with self.assertRaisesRegex(ValueError, 'differs from the recorded stock V2'):

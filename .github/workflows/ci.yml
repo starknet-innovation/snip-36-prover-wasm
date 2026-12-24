@@ -92,6 +92,7 @@ jobs:
       - name: Prepare V2 browser and pristine native verifier independently
         run: |
           python3 scripts/prepare-sources.py prover
+          python3 scripts/prepare-sources.py prover-threads
           python3 scripts/prepare-sources.py native
       - name: Test proof-boundary verdict rules
         run: rustc --edition 2021 --test native/boundary_rules.rs -o build/boundary-rules-test && build/boundary-rules-test
@@ -102,6 +103,8 @@ jobs:
           cargo +"$port_rust" metadata --locked --format-version 1 --filter-platform wasm64-unknown-unknown --no-default-features --manifest-path build/proving/Cargo.toml > build/browser-metadata.json
           cargo +"$port_rust" metadata --locked --format-version 1 --manifest-path build/native-prover/Cargo.toml > build/native-metadata.json
           python3 scripts/check-prover-resolution.py build/browser-metadata.json build/native-metadata.json
+          cargo +"$port_rust" metadata --locked --format-version 1 --filter-platform wasm32-unknown-unknown --no-default-features --manifest-path build/proving-threads/Cargo.toml > build/threads-metadata.json
+          python3 scripts/check-prover-resolution.py build/threads-metadata.json build/native-metadata.json --browser-root build/proving-threads
   browser:
     needs: wasm
     runs-on: ubuntu-24.04
@@ -130,7 +133,7 @@ jobs:
   proof-compatibility:
     needs: wasm
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CARGO_BUILD_JOBS: 2
       OFFLINE_STOCK_EVIDENCE: evidence/backend-main-9f8b033-validation.json
@@ -158,6 +161,12 @@ jobs:
         run: |
           module_sha=$(sha256sum web/sequencer-prover.wasm | cut -d ' ' -f 1)
           node scripts/offline-proof.mjs prove artifacts/v142-corpus web/sequencer-prover.wasm "$module_sha" build/target-native/release/examples/spike_native artifacts/v142-proofs
+      - name: Require the same from the threaded prover
+        env:
+          OFFLINE_PROVER_BUILD: threads
+        run: |
+          module_sha=$(sha256sum web/threaded-prover.wasm | cut -d ' ' -f 1)
+          node scripts/offline-proof.mjs prove artifacts/v142-corpus web/threaded-prover.wasm "$module_sha" build/target-native/release/examples/spike_native artifacts/v142-threads-proofs
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:

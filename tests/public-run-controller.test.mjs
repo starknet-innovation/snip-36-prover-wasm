@@ -117,6 +117,14 @@ test("cancel while saving proof suppresses final success", async () => {
   await pending;
   assert.equal(s.completed.length, 0);
 });
+test("a prover error keeps its code", async () => {
+  const s = setup(), id = s.control.start({}, {}, { build: "threads" });
+  await s.workers[0].onmessage({ data: execution(id) });
+  assert.equal(s.workers[1].sent.build, "threads");
+  await s.workers[1].onmessage({ data: { id, kind: "error", error: "no memory", code: "out_of_memory" } });
+  assert.equal(s.statuses.at(-1).code, "out_of_memory");
+  assert(s.workers[1].terminated);
+});
 test("execution-only mode persists PIE and never starts the memory-heavy prover", async () => {
   const saved = [],
     s = setup(async (r) => saved.push(r));

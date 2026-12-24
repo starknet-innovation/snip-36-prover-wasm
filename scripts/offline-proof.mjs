@@ -26,6 +26,8 @@ const attempt = { mode, started_at: new Date().toISOString(), status: "running",
 await save("attempt.json", attempt);
 let server, browser, browserServer, memory;
 try {
+  const build = process.env.OFFLINE_PROVER_BUILD ?? "standard";
+  if (!["standard", "threads"].includes(build)) throw Error("Unknown offline prover build");
   const pins = JSON.parse(await readFile("pins.json"));
   const stock = process.env.OFFLINE_STOCK_EVIDENCE
     ? JSON.parse(await readFile(process.env.OFFLINE_STOCK_EVIDENCE)) : undefined;
@@ -34,7 +36,8 @@ try {
   const proverBytes = mode === "prove" ? await readFile(wasmPath) : undefined;
   if (proverBytes && sha256(proverBytes) !== expectedHash) throw Error("Candidate WASM identity mismatch before browser launch");
   const identity = proverBytes && { sha256: expectedHash, bytes: proverBytes.length };
-  server = await startServer(0, { proverBytes });
+  server = await startServer(0, { proverBytes,
+    proverFile: build === "threads" ? "threaded-prover.wasm" : "sequencer-prover.wasm" });
   const origin = `http://127.0.0.1:${server.address().port}`;
   browserServer = await chromium.launchServer({ headless: true, args: ["--disable-dev-shm-usage"],
     env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8" } });
@@ -107,8 +110,9 @@ try {
       if (sha256(pie) !== entry.pie_sha256) throw Error("Retained PIE digest mismatch");
       const expectedFile = path.join(dir, `${name}.expected.json`);
       if (!sameFelts(JSON.parse(await readFile(expectedFile)), expected)) throw Error("Expected output file tampered");
-      const result = await workerCall("./public-prover-worker.mjs", { id: name, pie: Array.from(pie), expectedWasm: identity });
+      const result = await workerCall("./public-prover-worker.mjs", { id: name, pie: Array.from(pie), expectedWasm: identity, build });
       if (result.report.wasm_sha256 !== expectedHash || result.report.wasm_bytes !== identity.bytes ||
+          result.report.prover_build !== build ||
           result.report.pie_sha256 !== entry.pie_sha256 || !sameFelts(result.output_preimage, expected))
         throw Error("Candidate identity/input/public statement mismatch");
       const proof = Buffer.from(result.proof);
