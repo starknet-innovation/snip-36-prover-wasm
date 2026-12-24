@@ -1,6 +1,6 @@
 // One thread of the threaded prover. The leading thread answers calls. The others
 // enter the pool and stay blocked in it until they are terminated.
-import { errorCode, memoryViews, threadImports } from "./threaded-prover.mjs";
+import { errorCode, memoryViews, stackUsed, threadImports } from "./threaded-prover.mjs";
 const STACK_BYTES = 8 << 20;
 let calls, panic;
 
@@ -14,6 +14,12 @@ function lead(wasm, memory, threads) {
     if (!ptr) throw Object.assign(Error("No memory for a prover thread"), { code: "out_of_memory" });
     return ptr;
   };
+  // Memory of the other threads, whose instances cannot allocate before they have it.
+  const blocks = Array.from({ length: threads - 1 }, () => ({
+    stack: block(STACK_BYTES, 16) + STACK_BYTES,
+    tls: block(wasm.__tls_size.value, wasm.__tls_align.value),
+  }));
+  const poolStackUsed = () => Math.max(0, ...blocks.map(({ stack }) => stackUsed(view(stack - STACK_BYTES, STACK_BYTES))));
   calls = {
     init() {
       if (wasm.spike_threads(threads) !== 0) throw Error("Prover thread pool failed to start");
@@ -26,6 +32,7 @@ function lead(wasm, memory, threads) {
       const status = wasm.spike_prove(ptr, pie.length);
       wasm.spike_dealloc(ptr, pie.length);
       check(status);
+      poolStackUsed();
       return {
         proof: copy(wasm.spike_proof_ptr(), wasm.spike_proof_len()),
         output_preimage: JSON.parse(text(wasm.spike_output_ptr(), wasm.spike_output_len())),
@@ -35,15 +42,12 @@ function lead(wasm, memory, threads) {
       wasm.spike_measure();
       return {
         wasm_linear_memory_bytes: memory.buffer.byteLength,
+        pool_stack_used_bytes: poolStackUsed(),
         ...JSON.parse(text(wasm.spike_metrics_ptr(), wasm.spike_metrics_len())),
       };
     },
   };
-  // Memory of the other threads, whose instances cannot allocate before they have it.
-  return Array.from({ length: threads - 1 }, () => ({
-    stack: block(STACK_BYTES, 16) + STACK_BYTES,
-    tls: block(wasm.__tls_size.value, wasm.__tls_align.value),
-  }));
+  return blocks;
 }
 
 self.onmessage = async (event) => {

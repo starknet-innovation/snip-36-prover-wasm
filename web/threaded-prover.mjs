@@ -3,7 +3,8 @@
 // caller never blocks, so a failure in any thread reaches it and rejects the call.
 // Terminating the caller ends the children.
 export const MAX_THREADS = 16;
-const INITIAL_PAGES = 2048, MAX_PAGES = 65535;
+// At least the module minimum. Nothing uses pages between that and the initial size.
+const INITIAL_PAGES = 192, MAX_PAGES = 65535, STACK_GUARD_BYTES = 64 << 10;
 const BINDGEN = new Set(["__wbindgen_placeholder__", "__wbindgen_externref_xform__"]);
 
 export function proverThreads(requested, cores = globalThis.navigator?.hardwareConcurrency) {
@@ -97,6 +98,15 @@ export function threadImports(module, memory, random, { onPanic, onStage }) {
   return imports;
 }
 
+// Pool stacks are heap blocks that start zeroed and grow down, so nothing traps when one
+// overflows. Its lowest bytes must still be zero, or the memory below it may be damaged.
+export function stackUsed(stack) {
+  const free = stack.findIndex((byte) => byte !== 0);
+  const used = free < 0 ? 0 : stack.length - free;
+  if (used > stack.length - STACK_GUARD_BYTES) throw Error("Prover thread stack overflow");
+  return used;
+}
+
 export async function loadThreadedProver(url, onPanic, onStage, expectedIdentity, {
   threads = proverThreads(),
   workerFactory = () => new Worker(new URL("./prover-thread-worker.mjs", import.meta.url), { type: "module" }),
@@ -131,9 +141,13 @@ export async function loadThreadedProver(url, onPanic, onStage, expectedIdentity
   // Starts a thread and resolves with its first answer.
   const spawn = (payload) => new Promise((resolve, reject) => {
     if (failure) return reject(failure);
-    const worker = workerFactory();
-    workers.push(worker);
     const failed = (error) => { fail(error); reject(failure); };
+    let worker;
+    try {
+      workers.push(worker = workerFactory());
+    } catch (error) {
+      return failed(proverError(String(error?.message ?? error)));
+    }
     worker.onerror = (event) => failed(proverError(event.message || "Prover thread failed to start"));
     worker.onmessageerror = () => failed(Error("Prover thread message could not be read"));
     worker.onmessage = ({ data }) => {
@@ -143,14 +157,14 @@ export async function loadThreadedProver(url, onPanic, onStage, expectedIdentity
       else if (data.kind === "started") resolve({ worker, blocks: data.blocks });
       else if (data.kind === "result") waiting?.resolve(data.value);
     };
-    worker.postMessage({ module, memory, random, ...payload });
+    try {
+      worker.postMessage({ module, memory, random, ...payload });
+    } catch (error) {
+      failed(proverError(String(error?.message ?? error)));
+    }
   });
   const { worker: leader, blocks } = await spawn({ role: "lead", threads: count });
-  try {
-    await Promise.all(blocks.map((block) => spawn({ role: "pool", block })));
-  } catch {
-    throw failure;
-  }
+  await Promise.all(blocks.map((block) => spawn({ role: "pool", block })));
   const call = (method, payload = {}, transfer = []) => new Promise((resolve, reject) => {
     if (failure) return reject(failure);
     if (waiting) return reject(Error("The threaded prover runs one call at a time"));
@@ -167,6 +181,7 @@ export async function loadThreadedProver(url, onPanic, onStage, expectedIdentity
       webcrypto_random_calls: Atomics.load(random, 0),
       webcrypto_random_bytes: Atomics.load(random, 1) >>> 0,
     }),
-    close,
+    // Also rejects a call that is still running, and every later one.
+    close: () => fail(Error("The threaded prover is closed")),
   };
 }

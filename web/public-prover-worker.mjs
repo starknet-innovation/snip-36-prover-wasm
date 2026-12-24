@@ -69,8 +69,8 @@ self.onmessage = async (event) => {
       kind: "error",
       ok: false,
       error: String(error),
-      ...(error.code && { code: error.code }),
-      stack: error.stack,
+      ...(error?.code && { code: error.code }),
+      stack: error?.stack,
     });
   }
 };

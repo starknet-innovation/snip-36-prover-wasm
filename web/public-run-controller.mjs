@@ -25,7 +25,7 @@ export class PublicRunController {
       this.onStatus({ kind: "cancelled", id: run.id });
     }
   }
-  start(request, source, { executionOnly = false, expectedWasm, build } = {}) {
+  start(request, source, { executionOnly = false, expectedWasm, build, threads } = {}) {
     this.cancel();
     const run = { id: this.idFactory(), worker: null };
     this.active = run;
@@ -68,7 +68,7 @@ export class PublicRunController {
               this.onComplete(receipt);
               return;
             }
-            attach("./public-prover-worker.mjs", { pie: data.pie, expectedWasm, build });
+            attach("./public-prover-worker.mjs", { pie: data.pie, expectedWasm, build, threads });
           } else if (data.kind === "proof") {
             worker.onmessage = null;
             worker.onerror = null;

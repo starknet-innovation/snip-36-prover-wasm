@@ -18,9 +18,9 @@ export const PROVER_BUILDS = Object.freeze({
     available: globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function",
     note: "Same circuit and proof bytes · up to 4 threads · balance replay measurement",
     url: "./threaded-prover.wasm",
-    peak_bytes: 2125571296,
-    linear_bytes: 2383282176,
-    prove_ms: 63200,
+    peak_bytes: 2133438113,
+    linear_bytes: 2259288064,
+    prove_ms: 56728,
     need: "about 4 GiB",
   }),
   memory: Object.freeze({

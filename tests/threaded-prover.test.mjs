@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
-  checkedRange32, errorCode, loadThreadedProver, memoryViews, proverThreads, threadImports,
+  checkedRange32, errorCode, loadThreadedProver, memoryViews, proverThreads, stackUsed, threadImports,
 } from "../web/threaded-prover.mjs";
 
 const empty = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -130,6 +130,47 @@ test("a failure in any thread rejects the proof, ends all threads and keeps its 
     assert(s.workers.every((worker) => worker.terminated));
     await assert.rejects(() => api.memory(), (error) => error.message === message.error);
   }
+});
+
+test("a Worker that cannot be created or reached rejects the load and ends the others", async (t) => {
+  const s = setup(t, start);
+  const make = s.workers.push.bind(s.workers);
+  for (const broken of ["create", "post"]) {
+    s.workers.length = 0;
+    const workerFactory = () => {
+      if (broken === "create" && s.workers.length === 2) throw Error("no more Workers");
+      const index = s.workers.length;
+      const worker = {
+        terminate() { this.terminated = true; },
+        postMessage(data) {
+          if (broken === "post" && index === 2) throw Error("no more Workers");
+          queueMicrotask(() => start({ say: (answer) => this.onmessage({ data: answer }) }, data));
+        },
+      };
+      make(worker);
+      return worker;
+    };
+    await assert.rejects(() => s.load({ workerFactory }), /no more Workers/);
+    assert(s.workers.every((worker) => worker.terminated));
+  }
+});
+
+test("closing rejects the running call and later ones", async (t) => {
+  const s = setup(t, start);
+  const api = await s.load();
+  const running = assert.rejects(api.prove(new Uint8Array(1)), /closed/);
+  api.close();
+  await running;
+  await assert.rejects(() => api.memory(), /closed/);
+});
+
+test("stack use is measured and an overflow is refused", () => {
+  const stack = new Uint8Array(1 << 20);
+  assert.equal(stackUsed(stack), 0);
+  stack[stack.length - 100] = 1;
+  assert.equal(stackUsed(stack), 100);
+  stack[(64 << 10) - 1] = 1;
+  assert.throws(() => stackUsed(stack), /stack overflow/);
 });
 
 test("a thread that fails to start rejects the load", async (t) => {
