@@ -145,56 +145,95 @@ index db61eb7..75584cf 100644
 +parking_lot_core_v09 = { package = "parking_lot_core", version = "0.9", features = ["nightly"] }
 +parking_lot_core_v10 = { package = "parking_lot_core", version = "0.10", features = ["nightly"] }
 diff --git a/crates/browser-prover/src/alloc_metrics.rs b/crates/browser-prover/src/alloc_metrics.rs
-index 305fa3d..393a901 100644
+index 305fa3d..47870aa 100644
 --- a/crates/browser-prover/src/alloc_metrics.rs
 +++ b/crates/browser-prover/src/alloc_metrics.rs
-@@ -1,5 +1,9 @@
+@@ -1,45 +1,61 @@
  //! Requested Rust heap bytes; excludes allocator overhead, JS heap, and process RSS.
 -use std::alloc::{GlobalAlloc, Layout, System};
+-use std::sync::atomic::{AtomicUsize, Ordering};
 +#[cfg(target_arch = "wasm32")]
 +use crate::big_alloc::BigAlloc as Inner;
 +#[cfg(not(target_arch = "wasm32"))]
 +use std::alloc::System as Inner;
 +use std::alloc::{GlobalAlloc, Layout};
- use std::sync::atomic::{AtomicUsize, Ordering};
++use std::cell::Cell;
++use std::sync::atomic::{AtomicIsize, Ordering};
  
- static LIVE: AtomicUsize = AtomicUsize::new(0);
-@@ -12,24 +16,24 @@ fn add(bytes: usize) {
+-static LIVE: AtomicUsize = AtomicUsize::new(0);
+-static PEAK: AtomicUsize = AtomicUsize::new(0);
+-pub struct MeteredAllocator;
++static LIVE: AtomicIsize = AtomicIsize::new(0);
++static PEAK: AtomicIsize = AtomicIsize::new(0);
++
++/// Each thread reports to the counters that all threads share once this many bytes have
++/// changed, so the totals can be off by as much for each thread.
++const UNREPORTED: isize = 64 << 10;
++#[thread_local]
++static PENDING: Cell<isize> = Cell::new(0);
+ 
+-fn add(bytes: usize) {
+-    let live = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
++fn add(bytes: isize) {
++    let pending = PENDING.get() + bytes;
++    if pending.abs() < UNREPORTED {
++        return PENDING.set(pending);
++    }
++    PENDING.set(0);
++    let live = LIVE.fetch_add(pending, Ordering::Relaxed) + pending;
+     PEAK.fetch_max(live, Ordering::Relaxed);
  }
  
++pub struct MeteredAllocator;
++
  // SAFETY: Every allocation operation delegates with the unchanged pointer and layout to
 -// System. Counters neither dereference allocations nor influence allocation behavior.
 +// Inner. Counters neither dereference allocations nor influence allocation behavior.
  unsafe impl GlobalAlloc for MeteredAllocator {
      unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
 -        let ptr = unsafe { System.alloc(layout) };
+-        if !ptr.is_null() { add(layout.size()); }
 +        let ptr = unsafe { Inner.alloc(layout) };
-         if !ptr.is_null() { add(layout.size()); }
++        if !ptr.is_null() { add(layout.size() as isize); }
          ptr
      }
      unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
 -        let ptr = unsafe { System.alloc_zeroed(layout) };
+-        if !ptr.is_null() { add(layout.size()); }
 +        let ptr = unsafe { Inner.alloc_zeroed(layout) };
-         if !ptr.is_null() { add(layout.size()); }
++        if !ptr.is_null() { add(layout.size() as isize); }
          ptr
      }
      unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
 -        unsafe { System.dealloc(ptr, layout) };
+-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
 +        unsafe { Inner.dealloc(ptr, layout) };
-         LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
++        add(-(layout.size() as isize));
      }
      unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
 -        let result = unsafe { System.realloc(ptr, layout, new_size) };
 +        let result = unsafe { Inner.realloc(ptr, layout, new_size) };
          if !result.is_null() {
-             if new_size >= layout.size() { add(new_size - layout.size()); }
-             else { LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed); }
+-            if new_size >= layout.size() { add(new_size - layout.size()); }
+-            else { LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed); }
++            add(new_size as isize - layout.size() as isize);
+         }
+         result
+     }
+ }
+ 
+ pub fn snapshot() -> String {
+-    let live = LIVE.load(Ordering::Relaxed);
++    let live = LIVE.load(Ordering::Relaxed).max(0);
+     let peak = PEAK.load(Ordering::Relaxed);
+     format!("{{\"rust_requested_live_bytes\":{live},\"rust_requested_peak_bytes\":{peak}}}")
+ }
 diff --git a/crates/browser-prover/src/big_alloc.rs b/crates/browser-prover/src/big_alloc.rs
 new file mode 100644
-index 0000000..58b1a23
+index 0000000..e79de28
 --- /dev/null
 +++ b/crates/browser-prover/src/big_alloc.rs
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,280 @@
 +//! Large blocks in page-granular extents, best fit, coalesced on free.
 +//!
 +//! The default allocator serves an aligned block from a hole only when the hole is larger than
@@ -202,9 +241,11 @@ index 0000000..58b1a23
 +//! memory grows although there is room. Extents here are always page aligned, so it does.
 +//!
 +//! The module declares fewer than 65536 pages at most, so no end of an extent wraps to 0.
-+use std::alloc::{GlobalAlloc, Layout, System};
++use std::alloc::{GlobalAlloc, Layout};
 +use std::cell::UnsafeCell;
 +use std::sync::atomic::{AtomicBool, Ordering};
++
++use crate::small_alloc::SmallAlloc;
 +
 +#[cfg(target_arch = "wasm32")]
 +fn memory_pages() -> usize {
@@ -289,8 +330,8 @@ index 0000000..58b1a23
 +        if let Some(i) = self.best(size) {
 +            return Some(self.take(i, size));
 +        }
-+        // `System` grew the memory in between, so the new extent does not touch the tail and is
-+        // too short alone: grow by the whole size.
++        // The default allocator grew the memory in between, so the new extent does not touch the
++        // tail and is too short alone: grow by the whole size.
 +        let pages = size.div_ceil(WASM_PAGE);
 +        let old = grow_memory(pages)?;
 +        self.insert(old * WASM_PAGE, pages * WASM_PAGE);
@@ -338,20 +379,20 @@ index 0000000..58b1a23
 +unsafe impl GlobalAlloc for BigAlloc {
 +    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
 +        if !big(&layout) {
-+            return unsafe { System.alloc(layout) };
++            return unsafe { SmallAlloc.alloc(layout) };
 +        }
 +        with(|f| f.alloc(round(layout.size()))).map_or(std::ptr::null_mut(), |p| p as *mut u8)
 +    }
 +    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
 +        if !big(&layout) {
-+            return unsafe { System.dealloc(ptr, layout) };
++            return unsafe { SmallAlloc.dealloc(ptr, layout) };
 +        }
 +        with(|f| f.insert(ptr as usize, round(layout.size())));
 +    }
 +    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
 +        let new_layout = unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
 +        match (big(&layout), big(&new_layout)) {
-+            (false, false) => return unsafe { System.realloc(ptr, layout, new_size) },
++            (false, false) => return unsafe { SmallAlloc.realloc(ptr, layout, new_size) },
 +            (true, true) => {
 +                let (old, new) = (round(layout.size()), round(new_size));
 +                if new <= old {
@@ -474,12 +515,13 @@ index 0000000..58b1a23
 +    }
 +}
 diff --git a/crates/browser-prover/src/lib.rs b/crates/browser-prover/src/lib.rs
-index 4e033d1..ec8c66d 100644
+index 4e033d1..d805353 100644
 --- a/crates/browser-prover/src/lib.rs
 +++ b/crates/browser-prover/src/lib.rs
-@@ -1,8 +1,15 @@
+@@ -1,8 +1,19 @@
 -mod progress;
 +#![cfg_attr(target_family = "wasm", feature(alloc_error_hook))]
++#![feature(thread_local)]
 +
  mod alloc_metrics;
 +#[cfg(any(target_arch = "wasm32", test))]
@@ -489,6 +531,9 @@ index 4e033d1..ec8c66d 100644
 +mod progress;
 +#[cfg(target_family = "wasm")]
 +mod raw_api;
++#[cfg(any(target_arch = "wasm32", test))]
++#[cfg_attr(test, allow(dead_code))]
++mod small_alloc;
 +#[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
 +mod threads;
 +
@@ -652,6 +697,279 @@ index 97e24a9..25448c1 100644
 -pub extern "C" fn spike_measure() { METRICS.with(|x| *x.borrow_mut() = crate::alloc_metrics::snapshot().into_bytes()); }
 +pub extern "C" fn spike_measure() {
 +    METRICS.with(|x| *x.borrow_mut() = crate::alloc_metrics::snapshot().into_bytes());
++}
+diff --git a/crates/browser-prover/src/small_alloc.rs b/crates/browser-prover/src/small_alloc.rs
+new file mode 100644
+index 0000000..ca507ad
+--- /dev/null
++++ b/crates/browser-prover/src/small_alloc.rs
+@@ -0,0 +1,267 @@
++//! Small blocks from lists that each thread keeps for itself.
++//!
++//! The default allocator has one lock for every thread, and on Wasm a thread that waits for it
++//! spins. Many threads allocating small blocks at once then run slower than a few. Here a thread
++//! takes the lock of a size class only to trade a whole batch of free blocks. Batches are cut from
++//! blocks of the default allocator and stay in their class.
++use std::alloc::{GlobalAlloc, Layout, System};
++use std::cell::UnsafeCell;
++use std::ptr::null_mut;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++/// The alignment of a SIMD vector of 16 field elements, the most that is served here.
++const ALIGN: usize = 64;
++/// Classes are this far apart up to `FINE`, then four for each doubling. Every multiple of
++/// `ALIGN` is a multiple in its class too, so its blocks are aligned.
++const STEP: usize = 16;
++const FINE: usize = 512;
++const FINE_CLASSES: usize = FINE / STEP;
++/// The largest block kept here.
++const MAX: usize = 32 << 10;
++const CLASSES: usize = FINE_CLASSES + 4 * (MAX / FINE).ilog2() as usize;
++const BATCH_BYTES: usize = 16 << 10;
++
++/// The first bytes of a free block. `batch` counts only in the first block of a shared batch.
++struct Node {
++    next: *mut Node,
++    batch: *mut Node,
++}
++const _: () = assert!(size_of::<Node>() <= STEP);
++
++const fn class_of(layout: &Layout) -> usize {
++    let mut size = layout.size();
++    if layout.align() > STEP {
++        size = size.next_multiple_of(ALIGN);
++    }
++    if size <= FINE {
++        return (size - 1) / STEP;
++    }
++    let doubling = (size - 1).ilog2() as usize;
++    FINE_CLASSES + 4 * (doubling - FINE.ilog2() as usize) + (((size - 1) >> (doubling - 2)) & 3)
++}
++const fn class_size(class: usize) -> usize {
++    if class < FINE_CLASSES {
++        return (class + 1) * STEP;
++    }
++    let class = class - FINE_CLASSES;
++    (5 + class % 4) << (FINE.ilog2() as usize - 2 + class / 4)
++}
++/// Blocks in a full batch.
++const fn batch_len(class: usize) -> usize {
++    let len = BATCH_BYTES / class_size(class);
++    if len < 2 { 2 } else if len > 128 { 128 } else { len }
++}
++
++#[derive(Clone, Copy)]
++struct Stack {
++    head: *mut Node,
++    len: usize,
++}
++const EMPTY: Stack = Stack { head: null_mut(), len: 0 };
++
++/// A thread trades `spare` with the shared list only when it is full or when both are empty, so
++/// alternating allocations and frees never reach the lock.
++struct Cache {
++    active: [Stack; CLASSES],
++    spare: [Stack; CLASSES],
++}
++#[thread_local]
++static CACHE: UnsafeCell<Cache> =
++    UnsafeCell::new(Cache { active: [EMPTY; CLASSES], spare: [EMPTY; CLASSES] });
++
++/// Full batches that no thread holds.
++struct Shared(AtomicBool, UnsafeCell<*mut Node>);
++// SAFETY: the cell is only reached through `with`, which holds the lock.
++unsafe impl Sync for Shared {}
++static SHARED: [Shared; CLASSES] =
++    [const { Shared(AtomicBool::new(false), UnsafeCell::new(null_mut())) }; CLASSES];
++
++impl Shared {
++    fn with<R>(&self, f: impl FnOnce(&mut *mut Node) -> R) -> R {
++        while self.0.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err()
++        {
++            std::hint::spin_loop();
++        }
++        // SAFETY: the lock is held, and `f` neither allocates nor panics.
++        let r = f(unsafe { &mut *self.1.get() });
++        self.0.store(false, Ordering::Release);
++        r
++    }
++}
++
++/// A batch from the shared list, or a new one; its length is 0 if the memory is full.
++unsafe fn batch(class: usize) -> Stack {
++    let len = batch_len(class);
++    let head = SHARED[class].with(|first| {
++        let head = *first;
++        if !head.is_null() {
++            *first = unsafe { (*head).batch };
++        }
++        head
++    });
++    if !head.is_null() {
++        return Stack { head, len };
++    }
++    let size = class_size(class);
++    let start = unsafe { System.alloc(Layout::from_size_align_unchecked(size * len, ALIGN)) };
++    if start.is_null() {
++        return EMPTY;
++    }
++    for i in 0..len {
++        unsafe {
++            let next = if i + 1 < len { start.add(size * (i + 1)).cast() } else { null_mut() };
++            start.add(size * i).cast::<Node>().write(Node { next, batch: null_mut() });
++        }
++    }
++    Stack { head: start.cast(), len }
++}
++
++fn small(layout: &Layout) -> bool {
++    layout.size() <= MAX && layout.align() <= ALIGN
++}
++
++pub struct SmallAlloc;
++
++// SAFETY: a block's class is decided by its layout, which the caller repeats on every call. A free
++// block is in exactly one list, and a thread's own lists are used by no other thread nor, as
++// nothing here allocates from itself, twice at once.
++unsafe impl GlobalAlloc for SmallAlloc {
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        if !small(&layout) {
++            return unsafe { System.alloc(layout) };
++        }
++        let class = class_of(&layout);
++        unsafe {
++            let cache = &mut *CACHE.get();
++            let active = &mut cache.active[class];
++            if active.len == 0 {
++                std::mem::swap(active, &mut cache.spare[class]);
++                if active.len == 0 {
++                    *active = batch(class);
++                    if active.len == 0 {
++                        return null_mut();
++                    }
++                }
++            }
++            let node = active.head;
++            *active = Stack { head: (*node).next, len: active.len - 1 };
++            node.cast()
++        }
++    }
++    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
++        if !small(&layout) {
++            return unsafe { System.dealloc(ptr, layout) };
++        }
++        let class = class_of(&layout);
++        unsafe {
++            let cache = &mut *CACHE.get();
++            let (active, spare) = (&mut cache.active[class], &mut cache.spare[class]);
++            if active.len == batch_len(class) {
++                if spare.len == batch_len(class) {
++                    let head = spare.head;
++                    SHARED[class].with(|first| {
++                        (*head).batch = *first;
++                        *first = head;
++                    });
++                    *spare = EMPTY;
++                }
++                std::mem::swap(active, spare);
++            }
++            let node: *mut Node = ptr.cast();
++            node.write(Node { next: active.head, batch: null_mut() });
++            *active = Stack { head: node, len: active.len + 1 };
++        }
++    }
++    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
++        let new_layout = unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
++        match (small(&layout), small(&new_layout)) {
++            (false, false) => return unsafe { System.realloc(ptr, layout, new_size) },
++            (true, true) if class_of(&layout) == class_of(&new_layout) => return ptr,
++            _ => {}
++        }
++        unsafe {
++            let new = self.alloc(new_layout);
++            if !new.is_null() {
++                std::ptr::copy_nonoverlapping(ptr, new, layout.size().min(new_size));
++                self.dealloc(ptr, layout);
++            }
++            new
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::mpsc::channel;
++
++    use super::*;
++
++    #[test]
++    fn classes_cover_every_size_and_waste_little() {
++        for size in 1..=MAX {
++            let class = class_of(&Layout::from_size_align(size, 8).unwrap());
++            assert!(class < CLASSES && class_size(class) >= size);
++            assert!(class == 0 || class_size(class - 1) < size);
++        }
++        assert_eq!(class_size(CLASSES - 1), MAX);
++        for size in 1..=MAX {
++            let class = class_of(&Layout::from_size_align(size, ALIGN).unwrap());
++            assert!(class_size(class) >= size && class_size(class) % ALIGN == 0);
++        }
++    }
++
++    fn layout(size: usize) -> Layout {
++        Layout::from_size_align(size, if size % 3 == 0 { ALIGN } else { 8 }).unwrap()
++    }
++    unsafe fn fill(p: *mut u8, size: usize, tag: u8) {
++        assert_eq!(p as usize % layout(size).align(), 0);
++        unsafe { p.write_bytes(tag, size) };
++    }
++    unsafe fn check(p: *mut u8, size: usize, tag: u8) {
++        assert!(unsafe { std::slice::from_raw_parts(p, size) }.iter().all(|&b| b == tag));
++    }
++
++    #[test]
++    fn blocks_stay_disjoint_when_threads_free_each_others() {
++        let (senders, receivers): (Vec<_>, Vec<_>) =
++            (0..4).map(|_| channel::<(usize, usize, u8)>()).unzip();
++        std::thread::scope(|s| {
++            for (t, receiver) in receivers.into_iter().enumerate() {
++                let next = senders[(t + 1) % 4].clone();
++                s.spawn(move || unsafe {
++                    let mut x = t as u64 + 1;
++                    let mut live: Vec<(usize, usize, u8)> = vec![];
++                    for i in 0..60_000 {
++                        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++                        let r = (x >> 33) as usize;
++                        live.extend(receiver.try_iter());
++                        if live.len() < 300 || r % 2 == 0 {
++                            let size = 1 + (r >> 8) % (if r % 8 == 0 { 2 * MAX } else { 300 });
++                            let p = SmallAlloc.alloc(layout(size));
++                            fill(p, size, i as u8);
++                            live.push((p as usize, size, i as u8));
++                        }
++                        let (p, size, tag) = live.swap_remove((r >> 4) % live.len());
++                        check(p as *mut u8, size, tag);
++                        match r % 5 {
++                            0 => drop(next.send((p, size, tag))),
++                            1 => {
++                                // The alignment must stay, and the test ties it to the size.
++                                let new = 1 + (r >> 12) % (2 * size);
++                                let new = if size % 3 == 0 { new * 3 } else { new / 3 * 3 + 1 };
++                                let q = SmallAlloc.realloc(p as *mut u8, layout(size), new);
++                                check(q, new.min(size), tag);
++                                fill(q, new, tag);
++                                live.push((q as usize, new, tag));
++                            }
++                            _ => SmallAlloc.dealloc(p as *mut u8, layout(size)),
++                        }
++                    }
++                    for (p, size, tag) in live {
++                        check(p as *mut u8, size, tag);
++                    }
++                });
++            }
++        });
++    }
 +}
 diff --git a/crates/browser-prover/src/threads.rs b/crates/browser-prover/src/threads.rs
 new file mode 100644
@@ -17362,6 +17680,27 @@ index 5bc9032..89ceae0 100644
              }
          }
      }
+diff --git a/crates/stwo/src/prover/backend/simd/m31.rs b/crates/stwo/src/prover/backend/simd/m31.rs
+index d84779b..2e4ed68 100644
+--- a/crates/stwo/src/prover/backend/simd/m31.rs
++++ b/crates/stwo/src/prover/backend/simd/m31.rs
+@@ -85,7 +85,7 @@ impl PackedM31 {
+             if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
+                 mul_neon(self, rhs)
+             } else if #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] {
+-                mul_wasm(self, rhs)
++                mul_doubled_wasm(self, rhs.0 + rhs.0)
+             } else if #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))] {
+                 mul_doubled_avx512(self, rhs.0 + rhs.0)
+             } else if #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))] {
+@@ -444,6 +444,7 @@ cfg_if::cfg_if! {
+         /// Returns `a * b`.
+         ///
+         /// `b_double` should be in the range `[0, 2P]`.
++        #[inline(always)]
+         pub(crate) fn mul_doubled_wasm(a: PackedM31, b_double: u32x16) -> PackedM31 {
+             let [a0, a1, a2, a3]: [v128; 4] = unsafe { transmute(a) };
+             let [b_double0, b_double1, b_double2, b_double3]: [v128; 4] = unsafe { transmute(b_double) };
 diff --git a/crates/stwo/src/prover/backend/simd/mod.rs b/crates/stwo/src/prover/backend/simd/mod.rs
 index 4738511..1affe80 100644
 --- a/crates/stwo/src/prover/backend/simd/mod.rs
