@@ -198,3 +198,21 @@ jobs:
         with:
           scarb-version: "2.22.0"
       - run: scarb --manifest-path contracts/executor/Scarb.toml build
+
+  # One result for the whole workflow: the check to require in a branch rule, so that the rule does
+  # not have to name every job. always(), because GitHub counts a skipped check as passed.
+  all-checks:
+    needs: [wasm, wasm-rebuild, reproducible, compiler, executor-dependencies, test, prover-dependencies, browser, proof-compatibility, contracts, executor]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null ||
+            { echo "::error::Not every job succeeded"; exit 1; }
