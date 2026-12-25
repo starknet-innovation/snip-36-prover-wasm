@@ -14,5 +14,5 @@
   "stock_evidence": "evidence/backend-main-9f8b033-validation.json",
   "low_memory_patch_sha256": "f77c20e574838651a48dd6cb3c46347de03d9b2ffc10444e74d518deb9e8c751",
   "wasm_pool_patch_sha256": "ce2cf1c0fed9989bdaf9678f3ed69e858b3f11206df96ec19cb07cdce655cd41",
-  "threads_patch_sha256": "0ac0fa2a202e78cad1063c84524600da70057b6bc9530991c61a91f13cf9fb18"
+  "threads_patch_sha256": "3711024df08b3e7a92d8a3707d32a03acf17333201bf3390325c65edceb54a00"
 }

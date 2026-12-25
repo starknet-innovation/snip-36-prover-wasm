@@ -105,6 +105,11 @@ jobs:
           python3 scripts/check-prover-resolution.py build/browser-metadata.json build/native-metadata.json
           cargo +"$port_rust" metadata --locked --format-version 1 --filter-platform wasm32-unknown-unknown --no-default-features --manifest-path build/proving-threads/Cargo.toml > build/threads-metadata.json
           python3 scripts/check-prover-resolution.py build/threads-metadata.json build/native-metadata.json --browser-root build/proving-threads
+      - name: Test the threaded prover's allocator
+        run: |
+          port_rust=$(python3 -c 'import json; print(json.load(open("pins.json"))["rust"])')
+          rustc +"$port_rust" --edition 2024 -O --test build/proving-threads/crates/browser-prover/src/lib.rs -o build/allocator-test
+          build/allocator-test
   browser:
     needs: wasm
     runs-on: ubuntu-24.04
