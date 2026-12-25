@@ -145,10 +145,10 @@ index db61eb7..75584cf 100644
 +parking_lot_core_v09 = { package = "parking_lot_core", version = "0.9", features = ["nightly"] }
 +parking_lot_core_v10 = { package = "parking_lot_core", version = "0.10", features = ["nightly"] }
 diff --git a/crates/browser-prover/src/alloc_metrics.rs b/crates/browser-prover/src/alloc_metrics.rs
-index 305fa3d..47870aa 100644
+index 305fa3d..a7d5565 100644
 --- a/crates/browser-prover/src/alloc_metrics.rs
 +++ b/crates/browser-prover/src/alloc_metrics.rs
-@@ -1,45 +1,61 @@
+@@ -1,45 +1,63 @@
  //! Requested Rust heap bytes; excludes allocator overhead, JS heap, and process RSS.
 -use std::alloc::{GlobalAlloc, Layout, System};
 -use std::sync::atomic::{AtomicUsize, Ordering};
@@ -158,13 +158,14 @@ index 305fa3d..47870aa 100644
 +use std::alloc::System as Inner;
 +use std::alloc::{GlobalAlloc, Layout};
 +use std::cell::Cell;
-+use std::sync::atomic::{AtomicIsize, Ordering};
++use std::sync::atomic::{AtomicI64, Ordering};
  
 -static LIVE: AtomicUsize = AtomicUsize::new(0);
 -static PEAK: AtomicUsize = AtomicUsize::new(0);
 -pub struct MeteredAllocator;
-+static LIVE: AtomicIsize = AtomicIsize::new(0);
-+static PEAK: AtomicIsize = AtomicIsize::new(0);
++// Signed, as frees can be reported first, and wide enough for a 4 GiB heap on wasm32.
++static LIVE: AtomicI64 = AtomicI64::new(0);
++static PEAK: AtomicI64 = AtomicI64::new(0);
 +
 +/// Each thread reports to the counters that all threads share once this many bytes have
 +/// changed, so the totals can be off by as much for each thread.
@@ -180,6 +181,7 @@ index 305fa3d..47870aa 100644
 +        return PENDING.set(pending);
 +    }
 +    PENDING.set(0);
++    let pending = pending as i64;
 +    let live = LIVE.fetch_add(pending, Ordering::Relaxed) + pending;
      PEAK.fetch_max(live, Ordering::Relaxed);
  }
