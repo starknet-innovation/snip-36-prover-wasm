@@ -17682,11 +17682,196 @@ index 5bc9032..89ceae0 100644
              }
          }
      }
+diff --git a/crates/stwo/src/prover/backend/simd/fft/ifft.rs b/crates/stwo/src/prover/backend/simd/fft/ifft.rs
+index 1e29c03..b49a54d 100644
+--- a/crates/stwo/src/prover/backend/simd/fft/ifft.rs
++++ b/crates/stwo/src/prover/backend/simd/fft/ifft.rs
+@@ -546,6 +546,7 @@ pub fn get_itwiddle_dbls(mut coset: Coset) -> Vec<Vec<u32>> {
+ ///
+ /// Behavior is undefined if `values` does not have the same alignment as [`PackedBaseField`].
+ #[inline(always)]
++#[cfg_attr(all(target_arch = "wasm32", target_feature = "simd128"), allow(unreachable_code))]
+ pub unsafe fn ifft3(
+     values: *mut u32,
+     offset: usize,
+@@ -554,6 +555,16 @@ pub unsafe fn ifft3(
+     twiddles_dbl1: [u32x16; 2],
+     twiddles_dbl2: [u32x16; 1],
+ ) {
++    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
++    return super::wasm::ifft3(
++        values,
++        offset,
++        log_step,
++        &twiddles_dbl0,
++        &twiddles_dbl1,
++        &twiddles_dbl2,
++    );
++
+     // Load the 8 SIMD vectors from the array.
+     let mut val0 = PackedBaseField::load(values.add(offset + (0 << log_step)).cast_const());
+     let mut val1 = PackedBaseField::load(values.add(offset + (1 << log_step)).cast_const());
+diff --git a/crates/stwo/src/prover/backend/simd/fft/mod.rs b/crates/stwo/src/prover/backend/simd/fft/mod.rs
+index aa9678e..5ab390a 100644
+--- a/crates/stwo/src/prover/backend/simd/fft/mod.rs
++++ b/crates/stwo/src/prover/backend/simd/fft/mod.rs
+@@ -10,6 +10,8 @@ use crate::parallel_iter;
+ 
+ pub mod ifft;
+ pub mod rfft;
++#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
++mod wasm;
+ 
+ pub const CACHED_FFT_LOG_SIZE: u32 = 16;
+ 
+diff --git a/crates/stwo/src/prover/backend/simd/fft/rfft.rs b/crates/stwo/src/prover/backend/simd/fft/rfft.rs
+index 66da51a..f37c78c 100644
+--- a/crates/stwo/src/prover/backend/simd/fft/rfft.rs
++++ b/crates/stwo/src/prover/backend/simd/fft/rfft.rs
+@@ -545,6 +545,7 @@ pub fn get_twiddle_dbls(mut coset: Coset) -> Vec<Vec<u32>> {
+ ///
+ /// Behavior is undefined if `src` and `dst` do not have the same alignment as [`PackedBaseField`].
+ #[inline(always)]
++#[cfg_attr(all(target_arch = "wasm32", target_feature = "simd128"), allow(unreachable_code))]
+ pub unsafe fn fft3(
+     src: *const u32,
+     dst: *mut u32,
+@@ -554,6 +555,17 @@ pub unsafe fn fft3(
+     twiddles_dbl1: [u32x16; 2],
+     twiddles_dbl2: [u32x16; 1],
+ ) {
++    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
++    return super::wasm::fft3(
++        src,
++        dst,
++        offset,
++        log_step,
++        &twiddles_dbl0,
++        &twiddles_dbl1,
++        &twiddles_dbl2,
++    );
++
+     // Load the 8 SIMD vectors from the array.
+     let mut val0 = PackedBaseField::load(src.add(offset + (0 << log_step)));
+     let mut val1 = PackedBaseField::load(src.add(offset + (1 << log_step)));
+diff --git a/crates/stwo/src/prover/backend/simd/fft/wasm.rs b/crates/stwo/src/prover/backend/simd/fft/wasm.rs
+new file mode 100644
+index 0000000..4bf62cc
+--- /dev/null
++++ b/crates/stwo/src/prover/backend/simd/fft/wasm.rs
+@@ -0,0 +1,95 @@
++//! The butterflies of the FFT loops, four lanes at a time.
++//!
++//! WebAssembly vectors have four lanes. A radix-8 step on 16 lanes keeps 32 of them live, more
++//! than x86 (16) has registers for, and spills most. The four quarters do not depend on each other,
++//! so each is loaded, computed and stored on its own.
++use core::arch::wasm32::{v128, v128_load, v128_store};
++use std::array;
++use std::mem::transmute;
++use std::simd::u32x16;
++
++use crate::prover::backend::simd::m31::{add_v128, mul_doubled_v128, sub_v128};
++
++/// Runs `f` on each quarter `q` of the `N` vectors `1 << log_step` apart.
++#[inline(always)]
++unsafe fn quarters<const N: usize>(
++    src: *const u32,
++    dst: *mut u32,
++    offset: usize,
++    log_step: usize,
++    f: impl Fn(usize, &mut [v128; N]),
++) {
++    for q in 0..4 {
++        let at = |i: usize| offset + 4 * q + (i << log_step);
++        let mut v = array::from_fn(|i| v128_load(src.add(at(i)).cast()));
++        f(q, &mut v);
++        for (i, v) in v.into_iter().enumerate() {
++            v128_store(dst.add(at(i)).cast(), v);
++        }
++    }
++}
++
++#[inline(always)]
++fn quarter(twiddle_dbl: &u32x16, q: usize) -> v128 {
++    let quarters: [v128; 4] = unsafe { transmute(*twiddle_dbl) };
++    quarters[q]
++}
++
++/// `simd_butterfly` on `v[i]` and `v[j]`.
++#[inline(always)]
++fn butterfly<const N: usize>(v: &mut [v128; N], i: usize, j: usize, twiddle_dbl: v128) {
++    let prod = mul_doubled_v128(v[j], twiddle_dbl);
++    (v[i], v[j]) = (add_v128(v[i], prod), sub_v128(v[i], prod));
++}
++
++/// `simd_ibutterfly` on `v[i]` and `v[j]`.
++#[inline(always)]
++fn ibutterfly<const N: usize>(v: &mut [v128; N], i: usize, j: usize, twiddle_dbl: v128) {
++    let diff = sub_v128(v[i], v[j]);
++    (v[i], v[j]) = (add_v128(v[i], v[j]), mul_doubled_v128(diff, twiddle_dbl));
++}
++
++#[inline(always)]
++pub(super) unsafe fn fft3(
++    src: *const u32,
++    dst: *mut u32,
++    offset: usize,
++    log_step: usize,
++    t0: &[u32x16; 4],
++    t1: &[u32x16; 2],
++    t2: &[u32x16; 1],
++) {
++    quarters::<8>(src, dst, offset, log_step, |q, v| {
++        for i in 0..4 {
++            butterfly(v, i, i + 4, quarter(&t2[0], q));
++        }
++        for i in [0, 1, 4, 5] {
++            butterfly(v, i, i + 2, quarter(&t1[i / 4], q));
++        }
++        for i in [0, 2, 4, 6] {
++            butterfly(v, i, i + 1, quarter(&t0[i / 2], q));
++        }
++    });
++}
++
++#[inline(always)]
++pub(super) unsafe fn ifft3(
++    values: *mut u32,
++    offset: usize,
++    log_step: usize,
++    t0: &[u32x16; 4],
++    t1: &[u32x16; 2],
++    t2: &[u32x16; 1],
++) {
++    quarters::<8>(values, values, offset, log_step, |q, v| {
++        for i in [0, 2, 4, 6] {
++            ibutterfly(v, i, i + 1, quarter(&t0[i / 2], q));
++        }
++        for i in [0, 1, 4, 5] {
++            ibutterfly(v, i, i + 2, quarter(&t1[i / 4], q));
++        }
++        for i in 0..4 {
++            ibutterfly(v, i, i + 4, quarter(&t2[0], q));
++        }
++    });
++}
 diff --git a/crates/stwo/src/prover/backend/simd/m31.rs b/crates/stwo/src/prover/backend/simd/m31.rs
-index d84779b..2e4ed68 100644
+index d84779b..7b37a0e 100644
 --- a/crates/stwo/src/prover/backend/simd/m31.rs
 +++ b/crates/stwo/src/prover/backend/simd/m31.rs
-@@ -85,7 +85,7 @@ impl PackedM31 {
+@@ -47,6 +47,11 @@ fn min_u32x16(a: Simd<u32, N_LANES>, b: Simd<u32, N_LANES>) -> Simd<u32, N_LANES
+                 let r1 = std::arch::x86_64::_mm256_min_epu32(a1, b1);
+                 std::mem::transmute([r0, r1])
+             }
++        } else if #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] {
++            let a: [std::arch::wasm32::v128; 4] = unsafe { transmute(a) };
++            let b: [std::arch::wasm32::v128; 4] = unsafe { transmute(b) };
++            let min = |i: usize| std::arch::wasm32::u32x4_min(a[i], b[i]);
++            unsafe { transmute([min(0), min(1), min(2), min(3)]) }
+         } else {
+             // Fallback to portable SIMD (works on aarch64/neon, wasm, etc.)
+             use std::simd::cmp::SimdOrd;
+@@ -85,7 +90,7 @@ impl PackedM31 {
              if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
                  mul_neon(self, rhs)
              } else if #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] {
@@ -17695,14 +17880,90 @@ index d84779b..2e4ed68 100644
              } else if #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))] {
                  mul_doubled_avx512(self, rhs.0 + rhs.0)
              } else if #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))] {
-@@ -444,6 +444,7 @@ cfg_if::cfg_if! {
+@@ -433,43 +438,56 @@ cfg_if::cfg_if! {
+             lo + hi
+         }
+     } else if #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))] {
+-        use core::arch::wasm32::{i64x2_extmul_high_u32x4, i64x2_extmul_low_u32x4, v128};
+-        use std::simd::u32x4;
++        use core::arch::wasm32::{
++            i64x2_extmul_high_u32x4, i64x2_extmul_low_u32x4, u32x4_add, u32x4_min, u32x4_shr,
++            u32x4_shuffle, u32x4_splat, u32x4_sub, v128,
++        };
+ 
          /// Returns `a * b`.
+         pub(crate) fn mul_wasm(a: PackedM31, b: PackedM31) -> PackedM31 {
+             mul_doubled_wasm(a, b.0 + b.0)
+         }
+ 
+-        /// Returns `a * b`.
++        /// Returns `a * b`, one quarter of the lanes at a time so that few vectors are live at
++        /// once: x86 has only 16 registers for them.
          ///
          /// `b_double` should be in the range `[0, 2P]`.
 +        #[inline(always)]
          pub(crate) fn mul_doubled_wasm(a: PackedM31, b_double: u32x16) -> PackedM31 {
              let [a0, a1, a2, a3]: [v128; 4] = unsafe { transmute(a) };
-             let [b_double0, b_double1, b_double2, b_double3]: [v128; 4] = unsafe { transmute(b_double) };
+-            let [b_double0, b_double1, b_double2, b_double3]: [v128; 4] = unsafe { transmute(b_double) };
+-
+-            let c0_lo: u32x4 = unsafe { transmute(i64x2_extmul_low_u32x4(a0, b_double0)) };
+-            let c0_hi: u32x4 = unsafe { transmute(i64x2_extmul_high_u32x4(a0, b_double0)) };
+-            let c1_lo: u32x4 = unsafe { transmute(i64x2_extmul_low_u32x4(a1, b_double1)) };
+-            let c1_hi: u32x4 = unsafe { transmute(i64x2_extmul_high_u32x4(a1, b_double1)) };
+-            let c2_lo: u32x4 = unsafe { transmute(i64x2_extmul_low_u32x4(a2, b_double2)) };
+-            let c2_hi: u32x4 = unsafe { transmute(i64x2_extmul_high_u32x4(a2, b_double2)) };
+-            let c3_lo: u32x4 = unsafe { transmute(i64x2_extmul_low_u32x4(a3, b_double3)) };
+-            let c3_hi: u32x4 = unsafe { transmute(i64x2_extmul_high_u32x4(a3, b_double3)) };
+-
+-            let (mut c0_even, c0_odd) = c0_lo.deinterleave(c0_hi);
+-            let (mut c1_even, c1_odd) = c1_lo.deinterleave(c1_hi);
+-            let (mut c2_even, c2_odd) = c2_lo.deinterleave(c2_hi);
+-            let (mut c3_even, c3_odd) = c3_lo.deinterleave(c3_hi);
+-            c0_even >>= 1;
+-            c1_even >>= 1;
+-            c2_even >>= 1;
+-            c3_even >>= 1;
+-
+-            let even: PackedM31 = unsafe { transmute([c0_even, c1_even, c2_even, c3_even]) };
+-            let odd: PackedM31 = unsafe { transmute([c0_odd, c1_odd, c2_odd, c3_odd]) };
+-
+-            even + odd
++            let [b0, b1, b2, b3]: [v128; 4] = unsafe { transmute(b_double) };
++            unsafe {
++                transmute([
++                    mul_doubled_v128(a0, b0),
++                    mul_doubled_v128(a1, b1),
++                    mul_doubled_v128(a2, b2),
++                    mul_doubled_v128(a3, b3),
++                ])
++            }
++        }
++
++        /// [`mul_doubled_wasm`] for four lanes.
++        #[inline(always)]
++        pub(crate) fn mul_doubled_v128(a: v128, b_double: v128) -> v128 {
++            let lo = i64x2_extmul_low_u32x4(a, b_double);
++            let hi = i64x2_extmul_high_u32x4(a, b_double);
++            let even = u32x4_shuffle::<0, 2, 4, 6>(lo, hi);
++            let odd = u32x4_shuffle::<1, 3, 5, 7>(lo, hi);
++            add_v128(u32x4_shr(even, 1), odd)
++        }
++
++        /// `a + b` as in `Add for PackedM31`.
++        #[inline(always)]
++        pub(crate) fn add_v128(a: v128, b: v128) -> v128 {
++            let c = u32x4_add(a, b);
++            u32x4_min(c, u32x4_sub(c, u32x4_splat(P)))
++        }
++
++        /// `a - b` as in `Sub for PackedM31`.
++        #[inline(always)]
++        pub(crate) fn sub_v128(a: v128, b: v128) -> v128 {
++            let c = u32x4_sub(a, b);
++            u32x4_min(c, u32x4_add(c, u32x4_splat(P)))
+         }
+     } else if #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))] {
+         use std::arch::x86_64::{__m512i, _mm512_mul_epu32, _mm512_srli_epi64};
 diff --git a/crates/stwo/src/prover/backend/simd/mod.rs b/crates/stwo/src/prover/backend/simd/mod.rs
 index 4738511..1affe80 100644
 --- a/crates/stwo/src/prover/backend/simd/mod.rs
